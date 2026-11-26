@@ -28,7 +28,6 @@ import {
 
 type CurrencyCode = "NGN" | "USD" | "GBP"
 type GivingFrequency = "once" | "monthly"
-type PaymentMethod = "card" | "bank_transfer"
 
 interface PresetOption {
   amount: number
@@ -85,7 +84,6 @@ export function DonationForm() {
   const [selectedAmount, setSelectedAmount] = useState<number>(15000)
   const [customAmount, setCustomAmount] = useState<string>("")
   const [designation, setDesignation] = useState<string>("general")
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("card")
 
   // Donor Details
   const [firstName, setFirstName] = useState("")
@@ -338,44 +336,60 @@ export function DonationForm() {
                       1. Choose Giving Frequency
                     </Text>
 
-                    <SimpleGrid columns={2} gap="3">
+                    <SimpleGrid columns={{ base: 1, sm: 2 }} gap={{ base: "2.5", sm: "3" }}>
                       <Button
                         type="button"
                         onClick={() => setFrequency("monthly")}
                         bg={frequency === "monthly" ? "#051B64" : "#F8FAFC"}
                         color={frequency === "monthly" ? "#FFFFFF" : "#334155"}
-                        border="1px solid"
-                        borderColor={frequency === "monthly" ? "#051B64" : "#E2E8F0"}
-                        borderRadius="12px"
-                        py="3.5"
+                        border="1.5px solid"
+                        borderColor={frequency === "monthly" ? "#051B64" : "#CBD5E1"}
+                        borderRadius="14px"
+                        p={{ base: "3.5", sm: "4" }}
                         h="auto"
+                        w="100%"
+                        justifyContent="flex-start"
+                        textAlign="left"
                         position="relative"
                         transition="all 0.2s ease"
+                        boxShadow={frequency === "monthly" ? "0 4px 14px rgba(5, 27, 100, 0.15)" : "none"}
                         _hover={{
-                          md: {
-                            borderColor: "#051B64",
-                          },
+                          borderColor: "#051B64",
                         }}
                       >
-                        <VStack gap="0.5">
-                          <HStack gap="1.5">
-                            <HeartIcon size={16} color={frequency === "monthly" ? "#34D399" : "#059669"} />
-                            <Text fontSize="14px" fontWeight="800">
-                              Monthly Champion
-                            </Text>
+                        <Flex align="center" justify="space-between" w="100%" gap="2">
+                          <HStack gap="2.5">
+                            <Flex
+                              w="38px"
+                              h="38px"
+                              borderRadius="10px"
+                              bg={frequency === "monthly" ? "rgba(52, 211, 153, 0.2)" : "rgba(16, 185, 129, 0.1)"}
+                              align="center"
+                              justify="center"
+                              flexShrink={0}
+                            >
+                              <HeartIcon size={18} color={frequency === "monthly" ? "#34D399" : "#059669"} />
+                            </Flex>
+                            <Box>
+                              <Text fontSize="14px" fontWeight="800" lineHeight="1.2">
+                                Monthly Champion
+                              </Text>
+                              <Text
+                                fontSize="11px"
+                                color={frequency === "monthly" ? "#93C5FD" : "#64748B"}
+                                fontWeight="500"
+                                mt="0.5"
+                              >
+                                Most Sustainable Impact
+                              </Text>
+                            </Box>
                           </HStack>
-                          <Box
-                            px="2"
-                            py="0.5"
-                            bg={frequency === "monthly" ? "rgba(52, 211, 153, 0.2)" : "rgba(16, 185, 129, 0.12)"}
-                            color={frequency === "monthly" ? "#34D399" : "#047857"}
-                            borderRadius="full"
-                            fontSize="10px"
-                            fontWeight="700"
-                          >
-                            Most Sustainable Impact
-                          </Box>
-                        </VStack>
+                          {frequency === "monthly" && (
+                            <Box color="#34D399" flexShrink={0}>
+                              <CheckCircleIcon size={18} color="#34D399" />
+                            </Box>
+                          )}
+                        </Flex>
                       </Button>
 
                       <Button
@@ -383,29 +397,54 @@ export function DonationForm() {
                         onClick={() => setFrequency("once")}
                         bg={frequency === "once" ? "#051B64" : "#F8FAFC"}
                         color={frequency === "once" ? "#FFFFFF" : "#334155"}
-                        border="1px solid"
-                        borderColor={frequency === "once" ? "#051B64" : "#E2E8F0"}
-                        borderRadius="12px"
-                        py="3.5"
+                        border="1.5px solid"
+                        borderColor={frequency === "once" ? "#051B64" : "#CBD5E1"}
+                        borderRadius="14px"
+                        p={{ base: "3.5", sm: "4" }}
                         h="auto"
+                        w="100%"
+                        justifyContent="flex-start"
+                        textAlign="left"
+                        position="relative"
                         transition="all 0.2s ease"
+                        boxShadow={frequency === "once" ? "0 4px 14px rgba(5, 27, 100, 0.15)" : "none"}
                         _hover={{
-                          md: {
-                            borderColor: "#051B64",
-                          },
+                          borderColor: "#051B64",
                         }}
                       >
-                        <VStack gap="0.5">
-                          <HStack gap="1.5">
-                            <SparklesIcon size={16} color={frequency === "once" ? "#38BDF8" : "#0284C7"} />
-                            <Text fontSize="14px" fontWeight="800">
-                              One-Time Gift
-                            </Text>
+                        <Flex align="center" justify="space-between" w="100%" gap="2">
+                          <HStack gap="2.5">
+                            <Flex
+                              w="38px"
+                              h="38px"
+                              borderRadius="10px"
+                              bg={frequency === "once" ? "rgba(56, 189, 248, 0.2)" : "rgba(2, 132, 199, 0.1)"}
+                              align="center"
+                              justify="center"
+                              flexShrink={0}
+                            >
+                              <SparklesIcon size={18} color={frequency === "once" ? "#38BDF8" : "#0284C7"} />
+                            </Flex>
+                            <Box>
+                              <Text fontSize="14px" fontWeight="800" lineHeight="1.2">
+                                One-Time Gift
+                              </Text>
+                              <Text
+                                fontSize="11px"
+                                color={frequency === "once" ? "#93C5FD" : "#64748B"}
+                                fontWeight="500"
+                                mt="0.5"
+                              >
+                                Immediate Direct Support
+                              </Text>
+                            </Box>
                           </HStack>
-                          <Text fontSize="11px" color={frequency === "once" ? "#CBD5E1" : "#64748B"} fontWeight="500">
-                            Immediate Support
-                          </Text>
-                        </VStack>
+                          {frequency === "once" && (
+                            <Box color="#38BDF8" flexShrink={0}>
+                              <CheckCircleIcon size={18} color="#38BDF8" />
+                            </Box>
+                          )}
+                        </Flex>
                       </Button>
                     </SimpleGrid>
                   </Box>
@@ -757,53 +796,74 @@ export function DonationForm() {
                     )}
                   </Box>
 
-                  {/* Step 5: Payment Gateway vs Bank Transfer Toggle */}
+                  {/* Step 5: Contribution Summary (What You Are Sponsoring) */}
                   <Box mb="6">
                     <Text fontSize="13px" fontWeight="700" color="#64748B" textTransform="uppercase" letterSpacing="0.05em" mb="2.5">
-                      5. Payment Method
+                      5. What You Are Sponsoring
                     </Text>
 
-                    <SimpleGrid columns={2} gap="3">
-                      <Button
-                        type="button"
-                        onClick={() => setPaymentMethod("card")}
-                        bg={paymentMethod === "card" ? "#051B64" : "#F8FAFC"}
-                        color={paymentMethod === "card" ? "#FFFFFF" : "#334155"}
-                        border="1px solid"
-                        borderColor={paymentMethod === "card" ? "#051B64" : "#E2E8F0"}
-                        borderRadius="12px"
-                        py="3"
-                        h="auto"
-                        transition="all 0.15s ease"
-                      >
-                        <HStack gap="2">
-                          <LockIcon size={16} color={paymentMethod === "card" ? "#34D399" : "#059669"} />
-                          <Text fontSize="13px" fontWeight="700">
-                            Card / Instant Pay
+                    <Box
+                      bg="#F8FAFC"
+                      border="1px solid"
+                      borderColor="#E2E8F0"
+                      borderRadius="16px"
+                      p={{ base: "4", sm: "5" }}
+                    >
+                      {/* Top row: Amount + Frequency Badge */}
+                      <Flex justify="space-between" align="center" pb="3.5" mb="3" borderBottom="1px solid #E2E8F0" wrap="wrap" gap="2">
+                        <Box>
+                          <Text fontSize="11px" fontWeight="700" color="#64748B" textTransform="uppercase" letterSpacing="0.05em" mb="0.5">
+                            Total Contribution
                           </Text>
-                        </HStack>
-                      </Button>
+                          <Text fontSize={{ base: "20px", sm: "22px" }} fontWeight="900" color="#051B64">
+                            {activeCurrencyConfig.symbol}
+                            {selectedAmount ? selectedAmount.toLocaleString() : "0"} {currency}
+                            <Text as="span" fontSize="13px" fontWeight="600" color="#64748B" ml="1.5">
+                              {frequency === "monthly" ? "/ Month" : "(One-Time)"}
+                            </Text>
+                          </Text>
+                        </Box>
 
-                      <Button
-                        type="button"
-                        onClick={() => setPaymentMethod("bank_transfer")}
-                        bg={paymentMethod === "bank_transfer" ? "#051B64" : "#F8FAFC"}
-                        color={paymentMethod === "bank_transfer" ? "#FFFFFF" : "#334155"}
-                        border="1px solid"
-                        borderColor={paymentMethod === "bank_transfer" ? "#051B64" : "#E2E8F0"}
-                        borderRadius="12px"
-                        py="3"
-                        h="auto"
-                        transition="all 0.15s ease"
-                      >
-                        <HStack gap="2">
-                          <BanknoteIcon size={16} color={paymentMethod === "bank_transfer" ? "#38BDF8" : "#0284C7"} />
-                          <Text fontSize="13px" fontWeight="700">
-                            Direct Bank Wire
+                        <Box
+                          px="3"
+                          py="1"
+                          borderRadius="full"
+                          bg={frequency === "monthly" ? "rgba(16, 185, 129, 0.12)" : "rgba(2, 132, 199, 0.12)"}
+                          color={frequency === "monthly" ? "#047857" : "#0284C7"}
+                          fontSize="11px"
+                          fontWeight="800"
+                          textTransform="uppercase"
+                          letterSpacing="0.04em"
+                        >
+                          {frequency === "monthly" ? "Monthly Champion" : "One-Time Gift"}
+                        </Box>
+                      </Flex>
+
+                      {/* Middle row: Directed Cause */}
+                      <HStack justify="space-between" align="flex-start" mb="3" pb="2.5" borderBottom="1px dashed #E2E8F0">
+                        <Text fontSize="12.5px" color="#64748B" fontWeight="600">
+                          Directed Cause:
+                        </Text>
+                        <Text fontSize="12.5px" fontWeight="700" color="#0F172A" textAlign="right" maxW="60%">
+                          {DESIGNATIONS.find((d) => d.id === designation)?.label}
+                        </Text>
+                      </HStack>
+
+                      {/* Bottom row: Direct Impact Allocation */}
+                      <Box>
+                        <Text fontSize="12px" color="#64748B" fontWeight="600" mb="1.5">
+                          Direct Impact Delivered:
+                        </Text>
+                        <HStack align="flex-start" gap="2.5" bg="#FFFFFF" p="3.5" borderRadius="12px" border="1px solid #E2E8F0">
+                          <Box mt="0.5" flexShrink={0}>
+                            <SparklesIcon size={16} color="#059669" />
+                          </Box>
+                          <Text fontSize="13px" fontWeight="600" color="#1E293B" lineHeight="1.5">
+                            {activeImpactText}
                           </Text>
                         </HStack>
-                      </Button>
-                    </SimpleGrid>
+                      </Box>
+                    </Box>
                   </Box>
 
                   {/* Error Notification */}
@@ -823,69 +883,36 @@ export function DonationForm() {
                   )}
 
                   {/* Submission CTA Button */}
-                  {paymentMethod === "card" ? (
-                    <Button
-                      type="submit"
-                      disabled={isProcessing}
-                      w="100%"
-                      h="52px"
-                      bg="#051B64"
-                      color="#FFFFFF"
-                      fontSize="16px"
-                      fontWeight="800"
-                      borderRadius="14px"
-                      boxShadow="0 4px 16px rgba(5, 27, 100, 0.25)"
-                      transition="all 0.2s ease"
-                      _hover={{
-                        md: {
-                          bg: "#0A257F",
-                          transform: "translateY(-1px)",
-                          boxShadow: "0 6px 20px rgba(5, 27, 100, 0.3)",
-                        },
-                      }}
-                      _active={{ transform: "translateY(0)" }}
-                    >
-                      <HStack gap="2">
-                        <LockIcon size={18} color="#34D399" />
-                        <Text>
-                          {isProcessing
-                            ? "Connecting to Secure Gateway..."
-                            : `Complete Contribution: ${activeCurrencyConfig.symbol}${selectedAmount.toLocaleString()} ${frequency === "monthly" ? "/ Month" : ""}`}
-                        </Text>
-                      </HStack>
-                    </Button>
-                  ) : (
-                    <Box
-                      p="4"
-                      bg="#F1F5F9"
-                      border="1px solid #CBD5E1"
-                      borderRadius="12px"
-                      textAlign="center"
-                    >
-                      <Text fontSize="14px" fontWeight="700" color="#0F172A" mb="1">
-                        Direct Bank & Wire Transfer Details
+                  <Button
+                    type="submit"
+                    disabled={isProcessing}
+                    w="100%"
+                    h="52px"
+                    bg="#051B64"
+                    color="#FFFFFF"
+                    fontSize={{ base: "14px", sm: "15px" }}
+                    fontWeight="800"
+                    borderRadius="14px"
+                    boxShadow="0 4px 16px rgba(5, 27, 100, 0.25)"
+                    transition="all 0.2s ease"
+                    _hover={{
+                      md: {
+                        bg: "#0A257F",
+                        transform: "translateY(-1px)",
+                        boxShadow: "0 6px 20px rgba(5, 27, 100, 0.3)",
+                      },
+                    }}
+                    _active={{ transform: "translateY(0)" }}
+                  >
+                    <HStack gap="2">
+                      <LockIcon size={18} color="#34D399" />
+                      <Text>
+                        {isProcessing
+                          ? "Connecting to Secure Gateway..."
+                          : `Complete Contribution: ${activeCurrencyConfig.symbol}${selectedAmount.toLocaleString()} ${frequency === "monthly" ? "/ Month" : ""}`}
                       </Text>
-                      <Text fontSize="12px" color="#64748B" mb="3">
-                        Review official corporate account numbers and international wire details below.
-                      </Text>
-                      <a href="#bank-details">
-                        <Button
-                          type="button"
-                          bg="#0F172A"
-                          color="#FFFFFF"
-                          fontSize="13px"
-                          fontWeight="700"
-                          px="5"
-                          py="2.5"
-                          h="auto"
-                          borderRadius="8px"
-                          _hover={{ bg: "#1E293B" }}
-                        >
-                          View Official Bank Accounts ↓
-                        </Button>
-                      </a>
-                    </Box>
-                  )}
+                    </HStack>
+                  </Button>
 
                   {/* Trust Footer */}
                   <Flex justify="center" align="center" gap="4" mt="4" flexWrap="wrap">

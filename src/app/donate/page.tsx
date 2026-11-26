@@ -9,7 +9,6 @@ import {
   DonateHero,
   DonationForm,
   DonationImpactBreakdown,
-  BankTransferDetails,
   SponsorshipTiers,
   DonateFAQ,
 } from "@/components/donate"
@@ -38,16 +37,13 @@ export default function DonatePage() {
         {/* 3. Fiduciary Stewardship & Impact Allocation Breakdown */}
         <DonationImpactBreakdown />
 
-        {/* 4. Direct Bank Wire & Mobile Transfer Details */}
-        <BankTransferDetails />
-
-        {/* 5. Sponsorship Tiers for Foundations & Corporate CSR */}
+        {/* 4. Sponsorship Tiers for Foundations & Corporate CSR */}
         <SponsorshipTiers />
 
-        {/* 6. Donor Frequently Asked Questions */}
+        {/* 5. Donor Frequently Asked Questions */}
         <DonateFAQ />
 
-        {/* 7. Site-wide PreFooter Call to Action */}
+        {/* 6. Site-wide PreFooter Call to Action */}
         <PreFooterCTA />
       </Box>
 
