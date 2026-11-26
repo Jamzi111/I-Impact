@@ -66,20 +66,20 @@ function LoginForm() {
 
   return (
     <Box minH="100vh" bg="#FFFFFF" position="relative">
-      <Flex direction={{ base: "column", lg: "row" }} minH="100vh">
-        {/* ================= LEFT SIDE: Fixed Brand Showcase & Statement (Non-scrolling) ================= */}
+      <Flex direction={{ base: "column", md: "row" }} minH="100vh">
+        {/* ================= LEFT SIDE: Fixed Brand Showcase & Statement (Tablet & Desktop only) ================= */}
         <Box
-          w={{ base: "100%", lg: "44%", xl: "40%" }}
-          h={{ base: "auto", lg: "100vh" }}
-          position={{ base: "relative", lg: "fixed" }}
+          display={{ base: "none", md: "flex" }}
+          w={{ md: "46%", lg: "44%", xl: "40%" }}
+          h="100vh"
+          position="fixed"
           top="0"
           left="0"
           bottom="0"
           zIndex={10}
           bg="linear-gradient(145deg, #020922 0%, #051B64 55%, #0B257A 100%)"
           color="white"
-          p={{ base: "8", sm: "10", lg: "12", xl: "14" }}
-          display="flex"
+          p={{ md: "10", lg: "12", xl: "14" }}
           flexDirection="column"
           justifyContent="space-between"
           overflow="hidden"
@@ -146,7 +146,7 @@ function LoginForm() {
           </Box>
 
           {/* Middle: Reduced, concise welcome message & impact statement */}
-          <Box position="relative" zIndex={1} my={{ base: "8", lg: "auto" }} maxW="440px">
+          <Box position="relative" zIndex={1} my="auto" maxW="440px">
             <Text
               fontSize="12px"
               fontWeight="800"
@@ -160,7 +160,7 @@ function LoginForm() {
 
             <Heading
               as="h1"
-              fontSize={{ base: "26px", sm: "32px", xl: "36px" }}
+              fontSize={{ md: "28px", lg: "32px", xl: "36px" }}
               fontWeight="900"
               lineHeight="1.25"
               letterSpacing="-0.02em"
@@ -170,7 +170,7 @@ function LoginForm() {
               Managing the Initiative&apos;s Impact.
             </Heading>
 
-            <Text fontSize={{ base: "14px", sm: "15px" }} color="#CBD5E1" lineHeight="1.7">
+            <Text fontSize="15px" color="#CBD5E1" lineHeight="1.7">
               Oversee youth leadership cohorts, manage community programs, and guide verified transformation data across Nigeria.
             </Text>
           </Box>
@@ -185,39 +185,67 @@ function LoginForm() {
 
         {/* ================= RIGHT SIDE: Scrollable Login Form ================= */}
         <Box
-          ml={{ base: "0", lg: "44%", xl: "40%" }}
-          w={{ base: "100%", lg: "56%", xl: "60%" }}
+          ml={{ base: "0", md: "46%", lg: "44%", xl: "40%" }}
+          w={{ base: "100%", md: "54%", lg: "56%", xl: "60%" }}
           minH="100vh"
           bg="#F8FAFC"
           display="flex"
           alignItems="center"
           justifyContent="center"
-          p={{ base: "6", sm: "10", md: "14", xl: "16" }}
+          position="relative"
+          p={{ base: "5", sm: "8", md: "10", lg: "14", xl: "16" }}
+          pt={{ base: "24", sm: "24", md: "10", lg: "14" }}
           overflowY="auto"
         >
-          <Box w="full" maxW="440px" py={{ base: "4", sm: "8" }}>
-            {/* Mobile-only logo view */}
-            <Box display={{ base: "block", lg: "none" }} mb="6" textAlign="center">
-              <Box
-                bg="white"
-                px="4"
-                py="2"
-                borderRadius="12px"
-                border="1px solid #E2E8F0"
-                display="inline-flex"
-                alignItems="center"
-                boxShadow="0 2px 8px rgba(0,0,0,0.06)"
+          {/* Mobile-only Top Left Logo Header */}
+          <Box
+            display={{ base: "block", md: "none" }}
+            position="absolute"
+            top="0"
+            left="0"
+            p={{ base: "5", sm: "6" }}
+            zIndex={10}
+          >
+            <HStack gap="2.5" align="center">
+              <Link href="/">
+                <Box
+                  bg="white"
+                  px="3"
+                  py="1.5"
+                  borderRadius="10px"
+                  border="1px solid #E2E8F0"
+                  display="inline-flex"
+                  alignItems="center"
+                  boxShadow="0 2px 8px rgba(0,0,0,0.05)"
+                >
+                  <Image
+                    src="/iimpact-logo2.png"
+                    alt="I-IMPACT Initiative Logo"
+                    width={110}
+                    height={30}
+                    style={{ height: "26px", width: "auto", objectFit: "contain" }}
+                    priority
+                  />
+                </Box>
+              </Link>
+              <Badge
+                bg="rgba(5, 27, 100, 0.08)"
+                color="#051B64"
+                border="1px solid rgba(5, 27, 100, 0.15)"
+                px="2.5"
+                py="0.5"
+                borderRadius="full"
+                fontSize="10px"
+                fontWeight="800"
+                letterSpacing="0.06em"
+                textTransform="uppercase"
               >
-                <Image
-                  src="/iimpact-logo2.png"
-                  alt="I-IMPACT Initiative Logo"
-                  width={120}
-                  height={34}
-                  style={{ height: "30px", width: "auto", objectFit: "contain" }}
-                />
-              </Box>
-            </Box>
+                ADMIN
+              </Badge>
+            </HStack>
+          </Box>
 
+          <Box w="full" maxW="440px" py={{ base: "4", sm: "8" }}>
             {/* Form Card */}
             <Box
               bg="white"
