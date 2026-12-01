@@ -61,7 +61,7 @@ export function DonateHero() {
       position="relative"
       bg="linear-gradient(180deg, #051B64 0%, #071647 60%, #0B1A4D 100%)"
       color="#FFFFFF"
-      pt={{ base: "76px", sm: "88px", md: "100px", lg: "108px" }}
+      pt={{ base: "96px", sm: "96px", md: "100px", lg: "108px" }}
       pb={{ base: "8", sm: "9", md: "10" }}
       overflow="hidden"
     >
