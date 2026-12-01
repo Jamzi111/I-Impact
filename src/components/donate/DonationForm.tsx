@@ -1,6 +1,6 @@
 "use client"
 
-import React, { useState } from "react"
+import React, { useState, useEffect } from "react"
 import {
   Box,
   Container,
@@ -11,6 +11,7 @@ import {
   HStack,
   VStack,
   Button,
+  Spinner,
 } from "@chakra-ui/react"
 import Link from "next/link"
 import {
@@ -97,9 +98,59 @@ export function DonationForm() {
 
   // Submission State
   const [isProcessing, setIsProcessing] = useState(false)
+  const [isVerifying, setIsVerifying] = useState(false)
   const [isCompleted, setIsCompleted] = useState(false)
   const [transactionRef, setTransactionRef] = useState("")
   const [errorMessage, setErrorMessage] = useState("")
+
+  // Verify Paystack payment automatically when returning from Paystack checkout
+  useEffect(() => {
+    if (typeof window === "undefined") return
+    const params = new URLSearchParams(window.location.search)
+    const ref = params.get("reference") || params.get("trxref")
+    if (!ref) return
+
+    let cancelled = false
+    setIsVerifying(true)
+    setErrorMessage("")
+
+    fetch(`/api/donations/verify?reference=${encodeURIComponent(ref)}`)
+      .then((res) => res.json())
+      .then((data) => {
+        if (cancelled) return
+        if (data.success && data.donation) {
+          const d = data.donation
+          if (d.currency === "NGN" || d.currency === "USD" || d.currency === "GBP") {
+            setCurrency(d.currency)
+          }
+          setFrequency(d.frequency === "monthly" ? "monthly" : "once")
+          setSelectedAmount(d.amount)
+          setDesignation(d.designation || "general")
+          setFirstName(d.firstName || "")
+          setEmail(d.email || "")
+          setIsAnonymous(Boolean(d.isAnonymous))
+          setTransactionRef(d.reference)
+          setIsCompleted(true)
+        } else {
+          setErrorMessage(data.error || "Payment could not be verified. Please try again.")
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setErrorMessage("Unable to verify payment right now. If charged, your receipt will arrive by email.")
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setIsVerifying(false)
+          window.history.replaceState({}, "", "/donate")
+        }
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   const activeCurrencyConfig = PRESETS_BY_CURRENCY[currency]
 
@@ -138,8 +189,8 @@ export function DonationForm() {
     ? activePreset.impact
     : `Provides direct educational resources, workshop toolkits, and mentor support for youth champions.`
 
-  // Handle Form Submission
-  const handleSubmitDonation = (e: React.FormEvent) => {
+  // Handle Form Submission -> Initialize Paystack Checkout
+  const handleSubmitDonation = async (e: React.FormEvent) => {
     e.preventDefault()
 
     if (!firstName.trim() || !lastName.trim()) {
@@ -162,13 +213,37 @@ export function DonationForm() {
     setErrorMessage("")
     setIsProcessing(true)
 
-    // Simulate instant secure transaction verification
-    setTimeout(() => {
-      const randomRef = "IMP-" + new Date().getFullYear() + "-DON-" + Math.floor(100000 + Math.random() * 900000)
-      setTransactionRef(randomRef)
+    try {
+      const res = await fetch("/api/donations/initialize", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          firstName,
+          lastName,
+          email,
+          phone,
+          amount: selectedAmount,
+          currency,
+          frequency,
+          designation,
+          isAnonymous,
+          isDedication,
+          dedicationName,
+          dedicationNote,
+        }),
+      })
+
+      const data = await res.json()
+
+      if (!res.ok || !data.success || !data.authorization_url) {
+        throw new Error(data.error || "Could not start Paystack checkout. Please try again.")
+      }
+
+      window.location.href = data.authorization_url
+    } catch (err: any) {
+      setErrorMessage(err?.message || "Payment initialization failed. Please try again.")
       setIsProcessing(false)
-      setIsCompleted(true)
-    }, 1200)
+    }
   }
 
   const handleResetForm = () => {
@@ -213,7 +288,17 @@ export function DonationForm() {
                 bg="linear-gradient(90deg, #051B64 0%, #10B981 100%)"
               />
 
-              {isCompleted ? (
+              {isVerifying ? (
+                <VStack py="16" gap="4" textAlign="center">
+                  <Spinner size="lg" color="#051B64" />
+                  <Heading as="h3" fontSize="20px" fontWeight="800" color="#0F172A">
+                    Confirming Your Contribution...
+                  </Heading>
+                  <Text fontSize="14px" color="#64748B" maxW="360px">
+                    We are verifying your transaction securely with Paystack. Please wait a moment.
+                  </Text>
+                </VStack>
+              ) : isCompleted ? (
                 /* Celebration / Receipt Confirmation Screen */
                 <Box textAlign="center" py={{ base: "6", md: "8" }}>
                   <Flex
@@ -887,10 +972,14 @@ export function DonationForm() {
                     type="submit"
                     disabled={isProcessing}
                     w="100%"
-                    h="52px"
+                    h="auto"
+                    minH="52px"
+                    py="3.5"
+                    px={{ base: "4", sm: "6" }}
+                    whiteSpace="normal"
                     bg="#051B64"
                     color="#FFFFFF"
-                    fontSize={{ base: "14px", sm: "15px" }}
+                    fontSize={{ base: "13.5px", sm: "15px" }}
                     fontWeight="800"
                     borderRadius="14px"
                     boxShadow="0 4px 16px rgba(5, 27, 100, 0.25)"
@@ -904,33 +993,17 @@ export function DonationForm() {
                     }}
                     _active={{ transform: "translateY(0)" }}
                   >
-                    <HStack gap="2">
-                      <LockIcon size={18} color="#34D399" />
-                      <Text>
+                    <Flex align="center" justify="center" gap="2" w="100%" textAlign="center">
+                      <Box flexShrink={0}>
+                        <LockIcon size={18} color="#34D399" />
+                      </Box>
+                      <Text lineHeight="1.35">
                         {isProcessing
                           ? "Connecting to Secure Gateway..."
                           : `Complete Contribution: ${activeCurrencyConfig.symbol}${selectedAmount.toLocaleString()} ${frequency === "monthly" ? "/ Month" : ""}`}
                       </Text>
-                    </HStack>
+                    </Flex>
                   </Button>
-
-                  {/* Trust Footer */}
-                  <Flex justify="center" align="center" gap="4" mt="4" flexWrap="wrap">
-                    <HStack gap="1.5" color="#64748B" fontSize="11px">
-                      <ShieldCheckIcon size={14} color="#059669" />
-                      <Text>256-Bit SSL Encrypted</Text>
-                    </HStack>
-                    <Text color="#CBD5E1">•</Text>
-                    <HStack gap="1.5" color="#64748B" fontSize="11px">
-                      <CheckCircleIcon size={14} color="#059669" />
-                      <Text>Instant Tax Receipt Issued</Text>
-                    </HStack>
-                    <Text color="#CBD5E1">•</Text>
-                    <HStack gap="1.5" color="#64748B" fontSize="11px">
-                      <HeartIcon size={14} color="#059669" />
-                      <Text>Cancel Monthly Anytime</Text>
-                    </HStack>
-                  </Flex>
                 </form>
               )}
             </Box>

@@ -8,8 +8,6 @@ import { PreFooterCTA } from "@/components/cta"
 import {
   DonateHero,
   DonationForm,
-  DonationImpactBreakdown,
-  SponsorshipTiers,
   DonateFAQ,
 } from "@/components/donate"
 
@@ -34,16 +32,10 @@ export default function DonatePage() {
         {/* 2. Interactive Giving Widget (Frequencies, Currencies, Presets & Checkout) */}
         <DonationForm />
 
-        {/* 3. Fiduciary Stewardship & Impact Allocation Breakdown */}
-        <DonationImpactBreakdown />
-
-        {/* 4. Sponsorship Tiers for Foundations & Corporate CSR */}
-        <SponsorshipTiers />
-
-        {/* 5. Donor Frequently Asked Questions */}
+        {/* 3. Donor Frequently Asked Questions */}
         <DonateFAQ />
 
-        {/* 6. Site-wide PreFooter Call to Action */}
+        {/* 4. Site-wide PreFooter Call to Action */}
         <PreFooterCTA />
       </Box>
 

@@ -1,4 +1,10 @@
+import dns from "node:dns";
 import mongoose from "mongoose";
+
+// Prefer IPv4 on Windows/local networks to avoid IPv6 DNS SRV timeouts
+if (typeof dns.setDefaultResultOrder === "function") {
+  dns.setDefaultResultOrder("ipv4first");
+}
 
 let cached = global.mongoose;
 
@@ -7,6 +13,25 @@ if (!cached) {
     conn: null,
     promise: null,
   };
+}
+
+async function connectWithRetry(uri, opts) {
+  try {
+    return await mongoose.connect(uri, opts);
+  } catch (err) {
+    const isSrvDnsError =
+      err?.syscall === "querySrv" ||
+      err?.code === "ETIMEOUT" ||
+      err?.code === "ESERVFAIL" ||
+      err?.message?.includes("querySrv");
+
+    if (isSrvDnsError) {
+      // Fallback to public DNS resolvers when local router/ISP DNS drops SRV queries
+      dns.setServers(["8.8.8.8", "1.1.1.1"]);
+      return await mongoose.connect(uri, opts);
+    }
+    throw err;
+  }
 }
 
 async function connectDB() {
@@ -25,9 +50,12 @@ async function connectDB() {
   if (!cached.promise) {
     const opts = {
       bufferCommands: false,
+      serverSelectionTimeoutMS: 10000,
+      connectTimeoutMS: 10000,
+      family: 4,
     };
 
-    cached.promise = mongoose.connect(MONGODB_URI, opts).then((mongoose) => {
+    cached.promise = connectWithRetry(MONGODB_URI, opts).then((mongoose) => {
       return mongoose;
     });
   }
