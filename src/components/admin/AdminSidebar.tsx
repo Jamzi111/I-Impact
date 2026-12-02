@@ -19,6 +19,7 @@ import {
   ShieldCheckIcon,
   LogOutIcon,
   BellIcon,
+  HeadphonesIcon,
 } from "@/components/icons"
 
 export interface NavItem {
@@ -51,6 +52,11 @@ const MAIN_MENU: NavItem[] = [
     label: "Programs & Events",
     href: "/admin/events",
     icon: <CalendarIcon size={18} />,
+  },
+  {
+    label: "I-IMPACT Meet",
+    href: "/admin/meet",
+    icon: <HeadphonesIcon size={18} />,
   },
   {
     label: "Notifications & Broadcasts",

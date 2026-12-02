@@ -1,0 +1,70 @@
+import { NextRequest, NextResponse } from "next/server"
+import connectDB from "@/lib/mongodb"
+import Meeting from "@/models/Meeting"
+import MeetingParticipant from "@/models/MeetingParticipant"
+import { getAuthenticatedStaff, canControlMeeting } from "@/lib/meet-auth"
+
+export const dynamic = "force-dynamic"
+export const revalidate = 0
+
+export async function POST(
+  request: NextRequest,
+  context: { params: Promise<{ roomId: string }> }
+) {
+  try {
+    const { roomId } = await context.params
+    const session = await getAuthenticatedStaff(request)
+
+    await connectDB()
+
+    const meeting = await Meeting.findOne({ roomId }).lean()
+    if (!meeting) {
+      return NextResponse.json({ success: false, error: "Meeting not found." }, { status: 404 })
+    }
+
+    if (!canControlMeeting(session, meeting)) {
+      return NextResponse.json(
+        { success: false, error: "Only administrators or the meeting host can admit guests." },
+        { status: 403 }
+      )
+    }
+
+    const body = await request.json()
+    const { participantId, action = "admit" } = body
+
+    if (!participantId) {
+      return NextResponse.json({ success: false, error: "participantId is required." }, { status: 400 })
+    }
+
+    const nextStatus = action === "decline" ? "declined" : "admitted"
+    const updated = await MeetingParticipant.findOneAndUpdate(
+      { roomId, participantId, status: "waiting" },
+      {
+        $set: {
+          status: nextStatus,
+          ...(nextStatus === "admitted" ? { joinedAt: new Date() } : {}),
+        },
+      },
+      { new: true }
+    )
+
+    if (!updated) {
+      return NextResponse.json(
+        { success: false, error: "Waiting participant not found or already processed." },
+        { status: 404 }
+      )
+    }
+
+    return NextResponse.json({
+      success: true,
+      participantId,
+      status: updated.status,
+    })
+  } catch (error: any) {
+    console.error("[Meet Admit POST Error]:", error)
+    return NextResponse.json(
+      { success: false, error: error?.message || "Failed to update guest admission" },
+      { status: 500 }
+    )
+  }
+}
