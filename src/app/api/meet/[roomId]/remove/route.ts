@@ -3,6 +3,7 @@ import connectDB from "@/lib/mongodb"
 import Meeting from "@/models/Meeting"
 import MeetingParticipant from "@/models/MeetingParticipant"
 import { getAuthenticatedStaff, canControlMeeting } from "@/lib/meet-auth"
+import { removeLiveKitParticipant } from "@/lib/livekit"
 
 export const dynamic = "force-dynamic"
 export const revalidate = 0
@@ -38,6 +39,8 @@ export async function POST(
       { roomId, participantId, role: { $ne: "host" } },
       { $set: { status: "removed", leftAt: new Date() } }
     )
+
+    await removeLiveKitParticipant(roomId, participantId)
 
     return NextResponse.json({ success: true, participantId })
   } catch (error: any) {

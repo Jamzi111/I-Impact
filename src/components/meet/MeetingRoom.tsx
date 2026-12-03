@@ -31,6 +31,8 @@ import { MeetingLobby } from "./MeetingLobby"
 import { ParticipantList } from "./ParticipantList"
 import { MeetingControls } from "./MeetingControls"
 import { MeetParticipant, WaitingGuest, getInitials } from "./types"
+import { useMeetLiveKit } from "@/hooks/useMeetLiveKit"
+import { ConnectionState } from "livekit-client"
 
 interface MeetingRoomProps {
   roomId: string
@@ -61,6 +63,7 @@ export function MeetingRoom({ roomId }: MeetingRoomProps) {
 
   // Call state
   const [isMuted, setIsMuted] = useState(false)
+  const [selectedMicId, setSelectedMicId] = useState<string | undefined>(undefined)
   const [isPanelOpen, setIsPanelOpen] = useState(true)
   const [copiedInvite, setCopiedInvite] = useState(false)
   const [elapsedSeconds, setElapsedSeconds] = useState(0)
@@ -209,6 +212,28 @@ export function MeetingRoom({ roomId }: MeetingRoomProps) {
     return () => clearInterval(interval)
   }, [loadingRoom, stage, waitingStatus, isHost, notFoundError, selfParticipantId, syncRoomState])
 
+  // LiveKit real-time voice & active speaker detection
+  const { connectionState, micError, audioBlocked, unlockAudio, speakingIds } = useMeetLiveKit({
+    roomId,
+    selfParticipantId,
+    isInCall: stage === "in_call",
+    isMuted,
+    selectedMicId,
+  })
+
+  // Clean up participant session if tab is closed while in call or waiting
+  useEffect(() => {
+    if (typeof window === "undefined" || !selfParticipantId || stage === "summary") return
+    const handleBeforeUnload = () => {
+      const payload = new Blob([JSON.stringify({ participantId: selfParticipantId })], {
+        type: "application/json",
+      })
+      navigator.sendBeacon(`/api/meet/${encodeURIComponent(roomId)}/leave`, payload)
+    }
+    window.addEventListener("pagehide", handleBeforeUnload)
+    return () => window.removeEventListener("pagehide", handleBeforeUnload)
+  }, [roomId, selfParticipantId, stage])
+
   // Elapsed timer while in call
   useEffect(() => {
     if (stage !== "in_call") return
@@ -221,6 +246,7 @@ export function MeetingRoom({ roomId }: MeetingRoomProps) {
   const handleLobbyEnter = async ({
     displayName: chosenName,
     joinMuted,
+    selectedMicId: chosenMicId,
   }: {
     roomId: string
     displayName: string
@@ -229,6 +255,7 @@ export function MeetingRoom({ roomId }: MeetingRoomProps) {
   }) => {
     setJoining(true)
     setJoinError(null)
+    setSelectedMicId(chosenMicId || undefined)
     try {
       const res = await fetch(`/api/meet/${encodeURIComponent(roomId)}/join`, {
         method: "POST",
@@ -357,13 +384,19 @@ export function MeetingRoom({ roomId }: MeetingRoomProps) {
     }).catch(() => {})
   }
 
+  // Enrich participants with live WebRTC speaking activity
+  const liveParticipants = participants.map((p) => ({
+    ...p,
+    isSpeaking: !p.isMuted && (p.isSpeaking || speakingIds.has(p.id)),
+  }))
+
   // Stage-based rendering: up to 150 participants on stage (100+ on mobile, more on desktop)
   // while keeping 1,000+ listeners smooth via the overflow counter + searchable People panel
-  const stageParticipants = participants.filter(
+  const stageParticipants = liveParticipants.filter(
     (p, idx) =>
       p.role === "host" || p.id === selfParticipantId || !p.isMuted || p.isSpeaking || idx < 150
   )
-  const overflowListenersCount = Math.max(0, participants.length - stageParticipants.length)
+  const overflowListenersCount = Math.max(0, liveParticipants.length - stageParticipants.length)
 
   // Dynamic density scale as participant count grows
   const stageCount = stageParticipants.length
@@ -564,9 +597,17 @@ export function MeetingRoom({ roomId }: MeetingRoomProps) {
 
   // 3. Active Voice Meeting Room
   return (
-    <Flex direction="column" h="100vh" bg="#F1F5F9" overflow="hidden">
+    <Flex
+      direction="column"
+      position="fixed"
+      inset="0"
+      h="100dvh"
+      w="100%"
+      bg="#F1F5F9"
+      overflow="hidden"
+    >
       {/* Top Room Info Bar */}
-      <Box bg="#FFFFFF" borderBottom="1px solid #E2E8F0" px={{ base: "3.5", sm: "6" }} py="3" zIndex={20}>
+      <Box bg="#FFFFFF" borderBottom="1px solid #E2E8F0" px={{ base: "3.5", sm: "6" }} py="3" zIndex={20} flexShrink={0}>
         <Flex align="center" justify="space-between" gap="3">
           <HStack gap="3" minW="0">
             <Box display={{ base: "none", sm: "inline-flex" }} alignItems="center">
@@ -602,6 +643,11 @@ export function MeetingRoom({ roomId }: MeetingRoomProps) {
               </HStack>
               <Text fontSize="11.5px" color="#64748B" fontFamily="monospace">
                 {roomId} · {formatDuration(elapsedSeconds)}
+                {connectionState === ConnectionState.Reconnecting
+                  ? " · Reconnecting..."
+                  : connectionState === ConnectionState.Connecting
+                  ? " · Connecting voice..."
+                  : ""}
               </Text>
             </Box>
           </HStack>
@@ -652,6 +698,52 @@ export function MeetingRoom({ roomId }: MeetingRoomProps) {
         {/* Voice-First Participant Avatar Stage */}
         <Box flex="1" overflowY="auto" p={density === "mini" ? { base: "2.5", sm: "4", md: "6" } : { base: "4", sm: "6", md: "8" }}>
           <Box maxW={density === "mini" || density === "compact" ? "1280px" : "980px"} mx="auto">
+            {(audioBlocked || micError) && (
+              <VStack align="stretch" gap="2" mb="4">
+                {audioBlocked && (
+                  <Flex
+                    bg="#EFF6FF"
+                    border="1px solid #BFDBFE"
+                    borderRadius="14px"
+                    px="4"
+                    py="2.5"
+                    align="center"
+                    justify="space-between"
+                    gap="3"
+                    wrap="wrap"
+                  >
+                    <Text fontSize="13px" fontWeight="700" color="#1E3A8A">
+                      Browser paused incoming voice audio.
+                    </Text>
+                    <Button
+                      size="xs"
+                      bg="#051B64"
+                      color="white"
+                      px="3.5"
+                      h="30px"
+                      borderRadius="full"
+                      fontWeight="700"
+                      onClick={unlockAudio}
+                    >
+                      Tap to Enable Audio
+                    </Button>
+                  </Flex>
+                )}
+                {micError && (
+                  <Box
+                    bg="#FFFBEB"
+                    border="1px solid #FDE68A"
+                    borderRadius="14px"
+                    px="4"
+                    py="2.5"
+                  >
+                    <Text fontSize="12.5px" fontWeight="600" color="#92400E">
+                      {micError}
+                    </Text>
+                  </Box>
+                )}
+              </VStack>
+            )}
             <SimpleGrid
               columns={gridColumns}
               gap={
@@ -842,7 +934,7 @@ export function MeetingRoom({ roomId }: MeetingRoomProps) {
         <ParticipantList
           isOpen={isPanelOpen}
           isHost={isHost}
-          participants={participants}
+          participants={liveParticipants}
           waitingGuests={waitingGuests}
           onClose={() => setIsPanelOpen(false)}
           onAdmitGuest={handleAdmitGuest}

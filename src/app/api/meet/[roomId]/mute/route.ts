@@ -3,6 +3,7 @@ import connectDB from "@/lib/mongodb"
 import Meeting from "@/models/Meeting"
 import MeetingParticipant from "@/models/MeetingParticipant"
 import { getAuthenticatedStaff, canControlMeeting } from "@/lib/meet-auth"
+import { muteLiveKitParticipant } from "@/lib/livekit"
 
 export const dynamic = "force-dynamic"
 export const revalidate = 0
@@ -34,9 +35,21 @@ export async function POST(
           { status: 403 }
         )
       }
+      const guests = await MeetingParticipant.find({
+        roomId,
+        status: "admitted",
+        role: { $ne: "host" },
+      })
+        .select("participantId")
+        .lean()
+
       await MeetingParticipant.updateMany(
         { roomId, status: "admitted", role: { $ne: "host" } },
         { $set: { isMuted: true } }
+      )
+
+      await Promise.all(
+        guests.map((g) => muteLiveKitParticipant(roomId, g.participantId, true))
       )
       return NextResponse.json({ success: true, muteAll: true })
     }
@@ -63,6 +76,8 @@ export async function POST(
     if (!updated) {
       return NextResponse.json({ success: false, error: "Participant not found." }, { status: 404 })
     }
+
+    await muteLiveKitParticipant(roomId, participantId, updated.isMuted)
 
     return NextResponse.json({
       success: true,
