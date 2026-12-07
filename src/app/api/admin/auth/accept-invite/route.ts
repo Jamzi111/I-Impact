@@ -68,8 +68,11 @@ export async function GET(request: NextRequest) {
     const roleLabels: Record<string, string> = {
       superadmin: "Super Administrator",
       admin: "Administrator",
+      meeting_host: "Meeting Host",
       reviewer: "Reviewer",
       content_manager: "Content Manager",
+      coordinator: "Coordinator",
+      member: "I-IMPACT Member",
     }
 
     return NextResponse.json({
@@ -78,6 +81,7 @@ export async function GET(request: NextRequest) {
         name: invite.name,
         email: invite.email,
         role: invite.role,
+        groups: invite.groups || [],
         roleLabel: roleLabels[invite.role] || "Administrator",
       },
     })
@@ -133,9 +137,12 @@ export async function POST(request: NextRequest) {
     const salt = generateSalt()
     const passwordHash = await hashPassword(password, salt)
 
+    const inviteGroups = Array.isArray(invite.groups) ? invite.groups : []
+
     if (admin) {
       admin.name = invite.name
       admin.role = invite.role
+      admin.groups = inviteGroups
       admin.salt = salt
       admin.passwordHash = passwordHash
       admin.isActive = true
@@ -146,6 +153,7 @@ export async function POST(request: NextRequest) {
         name: invite.name,
         email: invite.email,
         role: invite.role,
+        groups: inviteGroups,
         salt,
         passwordHash,
         isActive: true,
@@ -165,6 +173,7 @@ export async function POST(request: NextRequest) {
       name: admin.name,
       email: admin.email,
       role: admin.role,
+      groups: admin.groups || [],
     })
 
     const response = NextResponse.json({
@@ -175,6 +184,7 @@ export async function POST(request: NextRequest) {
         name: admin.name,
         email: admin.email,
         role: admin.role,
+        groups: admin.groups || [],
       },
     })
 

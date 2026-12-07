@@ -26,11 +26,18 @@ import {
   ClockIcon,
   UsersIcon,
   UserPlusIcon,
+  LockIcon,
 } from "@/components/icons"
 import { MeetingLobby } from "./MeetingLobby"
 import { ParticipantList } from "./ParticipantList"
 import { MeetingControls } from "./MeetingControls"
-import { MeetParticipant, WaitingGuest, getInitials } from "./types"
+import {
+  ACCESS_MODE_META,
+  MeetParticipant,
+  MeetingAccessMode,
+  WaitingGuest,
+  getInitials,
+} from "./types"
 import { useMeetLiveKit } from "@/hooks/useMeetLiveKit"
 import { ConnectionState } from "livekit-client"
 
@@ -52,9 +59,15 @@ export function MeetingRoom({ roomId }: MeetingRoomProps) {
 
   const [stage, setStage] = useState<"lobby" | "in_call" | "summary">("lobby")
   const [meetingTitle, setMeetingTitle] = useState("I-IMPACT Community Voice Room")
-  const [requireHostApproval, setRequireHostApproval] = useState(true)
+  const [hostName, setHostName] = useState("I-IMPACT Host")
+  const [accessMode, setAccessMode] = useState<MeetingAccessMode>("everyone")
+  const [requireHostApproval, setRequireHostApproval] = useState(false)
+  const [accessDenied, setAccessDenied] = useState(false)
+  const [requiresAuth, setRequiresAuth] = useState(false)
+  const [accessDeniedReason, setAccessDeniedReason] = useState<string | null>(null)
   const [isHost, setIsHost] = useState(false)
   const [staffName, setStaffName] = useState<string | null>(null)
+  const [staffEmail, setStaffEmail] = useState<string | null>(null)
   const [displayName, setDisplayName] = useState("")
   const [selfParticipantId, setSelfParticipantId] = useState<string | null>(null)
   const [waitingStatus, setWaitingStatus] = useState<"waiting" | "declined" | null>(null)
@@ -96,11 +109,21 @@ export function MeetingRoom({ roomId }: MeetingRoomProps) {
         }
 
         setMeetingTitle(data.meeting.title)
+        if (data.meeting.hostName) setHostName(data.meeting.hostName)
+        if (data.meeting.accessMode) setAccessMode(data.meeting.accessMode)
         setRequireHostApproval(Boolean(data.meeting.requireHostApproval))
+        setAccessDenied(Boolean(data.accessDenied))
+        setRequiresAuth(Boolean(data.requiresAuth))
+        setAccessDeniedReason(data.accessDeniedReason || null)
         setIsHost(Boolean(data.canControlRoom))
         if (data.staffName) setStaffName(data.staffName)
+        if (data.staffEmail) setStaffEmail(data.staffEmail)
         setParticipants(data.participants || [])
         setWaitingGuests(data.canControlRoom ? data.waitingGuests || [] : [])
+
+        if (data.accessDenied) {
+          return data
+        }
 
         if (data.meeting.startedAt) {
           setStartedAt(new Date(data.meeting.startedAt))
@@ -202,7 +225,7 @@ export function MeetingRoom({ roomId }: MeetingRoomProps) {
 
   // Real-time polling while in waiting room or active call
   useEffect(() => {
-    if (loadingRoom || stage === "summary" || notFoundError) return
+    if (loadingRoom || stage === "summary" || notFoundError || accessDenied) return
     if (stage === "lobby" && waitingStatus !== "waiting" && !isHost) return
 
     const interval = setInterval(() => {
@@ -210,7 +233,7 @@ export function MeetingRoom({ roomId }: MeetingRoomProps) {
     }, 2500)
 
     return () => clearInterval(interval)
-  }, [loadingRoom, stage, waitingStatus, isHost, notFoundError, selfParticipantId, syncRoomState])
+  }, [loadingRoom, stage, waitingStatus, isHost, notFoundError, accessDenied, selfParticipantId, syncRoomState])
 
   // LiveKit real-time voice & active speaker detection
   const { connectionState, micError, audioBlocked, unlockAudio, speakingIds } = useMeetLiveKit({
@@ -471,12 +494,126 @@ export function MeetingRoom({ roomId }: MeetingRoomProps) {
     )
   }
 
+  // Access Denied / Sign-In Required Gate
+  if (accessDenied) {
+    const accessMeta = ACCESS_MODE_META[accessMode]
+    return (
+      <Flex minH="100vh" bg="#F8FAFC" align="center" justify="center" p="4">
+        <Box
+          bg="#FFFFFF"
+          borderRadius="24px"
+          border="1px solid #E2E8F0"
+          boxShadow="0 12px 32px rgba(15, 23, 42, 0.06)"
+          p={{ base: "6", sm: "9" }}
+          maxW="480px"
+          w="100%"
+          textAlign="center"
+        >
+          <Flex
+            w="60px"
+            h="60px"
+            borderRadius="full"
+            bg={accessMeta.bg}
+            border={`1px solid ${accessMeta.border}`}
+            align="center"
+            justify="center"
+            mx="auto"
+            mb="4"
+          >
+            <LockIcon size={26} color={accessMeta.color} />
+          </Flex>
+
+          <Badge
+            bg={accessMeta.bg}
+            color={accessMeta.color}
+            border={`1px solid ${accessMeta.border}`}
+            px="3"
+            py="1"
+            borderRadius="full"
+            fontSize="11px"
+            fontWeight="800"
+            mb="3"
+          >
+            {accessMeta.label.toUpperCase()}
+          </Badge>
+
+          <Heading as="h1" fontSize="22px" fontWeight="900" color="#0F172A" mb="1.5">
+            {requiresAuth ? "Sign In Required to Join" : "Access Restricted"}
+          </Heading>
+
+          <Text fontSize="13.5px" fontWeight="700" color="#334155" mb="2">
+            {meetingTitle} · Hosted by {hostName}
+          </Text>
+
+          <Text fontSize="13.5px" color="#64748B" lineHeight="1.6" mb="5">
+            {accessDeniedReason ||
+              "You do not have permission to attend this restricted meeting."}
+          </Text>
+
+          {!requiresAuth && staffName && (
+            <Box bg="#F8FAFC" border="1px solid #E2E8F0" borderRadius="12px" p="3" mb="5" fontSize="12px" color="#475569">
+              Signed in as <strong style={{ color: "#0F172A" }}>{staffName}</strong>
+              {staffEmail ? ` (${staffEmail})` : ""}
+            </Box>
+          )}
+
+          <HStack justify="center" gap="3" wrap="wrap">
+            {requiresAuth ? (
+              <Link href={`/admin/login?from=${encodeURIComponent(`/meet/room/${roomId}`)}`}>
+                <Button
+                  bg="#051B64"
+                  color="white"
+                  px="6"
+                  h="44px"
+                  borderRadius="12px"
+                  fontWeight="700"
+                  _hover={{ bg: "#0A257F" }}
+                >
+                  Sign In to Continue →
+                </Button>
+              </Link>
+            ) : (
+              <Link href={`/admin/login?from=${encodeURIComponent(`/meet/room/${roomId}`)}`}>
+                <Button
+                  variant="outline"
+                  borderColor="#CBD5E1"
+                  color="#334155"
+                  px="5"
+                  h="44px"
+                  borderRadius="12px"
+                  fontWeight="700"
+                >
+                  Switch Account
+                </Button>
+              </Link>
+            )}
+
+            <Link href="/meet">
+              <Button
+                variant="outline"
+                borderColor="#CBD5E1"
+                color="#475569"
+                px="5"
+                h="44px"
+                borderRadius="12px"
+                fontWeight="700"
+              >
+                Back to Meet
+              </Button>
+            </Link>
+          </HStack>
+        </Box>
+      </Flex>
+    )
+  }
+
   // 1. Pre-call Lobby Stage
   if (stage === "lobby") {
     return (
       <MeetingLobby
         initialRoomId={roomId}
         meetingTitle={meetingTitle}
+        accessMode={accessMode}
         requireHostApproval={requireHostApproval}
         isHost={isHost}
         defaultDisplayName={displayName || staffName || ""}
@@ -640,6 +777,21 @@ export function MeetingRoom({ roomId }: MeetingRoomProps) {
                     <Text>VOICE</Text>
                   </HStack>
                 </Badge>
+                {accessMode !== "everyone" && (
+                  <Badge
+                    bg={ACCESS_MODE_META[accessMode].bg}
+                    color={ACCESS_MODE_META[accessMode].color}
+                    border={`1px solid ${ACCESS_MODE_META[accessMode].border}`}
+                    borderRadius="full"
+                    px="2"
+                    py="0.5"
+                    fontSize="10px"
+                    fontWeight="800"
+                    display={{ base: "none", md: "inline-flex" }}
+                  >
+                    {ACCESS_MODE_META[accessMode].shortLabel}
+                  </Badge>
+                )}
               </HStack>
               <Text fontSize="11.5px" color="#64748B" fontFamily="monospace">
                 {roomId} · {formatDuration(elapsedSeconds)}

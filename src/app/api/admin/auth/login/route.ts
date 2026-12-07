@@ -104,12 +104,14 @@ export async function POST(request: NextRequest) {
     }
 
     // 4. Generate signed session token
+    const groups = Array.isArray(adminRecord.groups) ? adminRecord.groups : []
     const token = await signSessionToken(
       {
         adminId: String(adminRecord._id),
         name: adminRecord.name,
         email: adminRecord.email,
         role: adminRecord.role,
+        groups,
       },
       rememberMe ? 30 : 7
     )
@@ -122,6 +124,7 @@ export async function POST(request: NextRequest) {
         name: adminRecord.name,
         email: adminRecord.email,
         role: adminRecord.role,
+        groups,
       },
     })
 

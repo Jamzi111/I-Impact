@@ -29,8 +29,10 @@ import {
   Volume2Icon,
   LockIcon,
   CheckCircleIcon,
+  HeadphonesIcon,
 } from "@/components/icons"
-import { MeetRoomSummary, extractRoomIdFromInput } from "./types"
+import { LiveDot } from "@/components/LiveDot"
+import { ACCESS_MODE_META, MeetRoomSummary, extractRoomIdFromInput } from "./types"
 import { MicTestModal } from "./MicTestModal"
 
 type MeetTab = "home" | "upcoming" | "previous"
@@ -48,18 +50,29 @@ export function MeetDashboard() {
 
   useEffect(() => {
     let active = true
-    fetch("/api/meet")
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (!active || !data?.success) return
-        setUpcomingMeetings(data.upcoming || [])
-        setPreviousMeetings(data.previous || [])
-      })
-      .catch(() => {})
+    const loadMeetings = () => {
+      fetch("/api/meet", { cache: "no-store" })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (!active || !data?.success) return
+          setUpcomingMeetings(data.upcoming || [])
+          setPreviousMeetings(data.previous || [])
+        })
+        .catch(() => {})
+    }
+
+    loadMeetings()
+    const interval = setInterval(loadMeetings, 8000)
+    window.addEventListener("focus", loadMeetings)
+
     return () => {
       active = false
+      clearInterval(interval)
+      window.removeEventListener("focus", loadMeetings)
     }
   }, [])
+
+  const liveMeetings = upcomingMeetings.filter((m) => m.status === "active")
 
   const handleJoinSubmit = (e: React.FormEvent) => {
     e.preventDefault()
@@ -304,9 +317,121 @@ export function MeetDashboard() {
                   I-IMPACT Meet
                 </Heading>
                 <Text fontSize={{ base: "14px", sm: "15px" }} color="#64748B">
-                  Join a mentoring session, team discussion, or community voice meeting directly in your browser.
+                  Join an ongoing call, mentoring session, or community voice meeting directly in your browser.
                 </Text>
               </Box>
+
+              {/* Ongoing Live Calls Section (Visible whenever an active meeting is running) */}
+              {liveMeetings.length > 0 && (
+                <Box
+                  bg="linear-gradient(135deg, #ECFDF5 0%, #F0FDFA 100%)"
+                  borderRadius="22px"
+                  border="1.5px solid #6EE7B7"
+                  boxShadow="0 10px 28px -8px rgba(5, 150, 105, 0.16)"
+                  p={{ base: "5", sm: "6" }}
+                >
+                  <Flex justify="space-between" align="center" mb="4" wrap="wrap" gap="2">
+                    <HStack gap="2.5">
+                      <Flex
+                        w="36px"
+                        h="36px"
+                        borderRadius="10px"
+                        bg="#059669"
+                        align="center"
+                        justify="center"
+                        color="white"
+                      >
+                        <HeadphonesIcon size={18} color="#FFFFFF" />
+                      </Flex>
+                      <Box>
+                        <HStack gap="2">
+                          <LiveDot color="#059669" size={8} />
+                          <Text fontSize="12px" fontWeight="900" color="#047857" letterSpacing="0.06em" textTransform="uppercase">
+                            Ongoing {liveMeetings.length === 1 ? "Call" : "Calls"} · Live Now
+                          </Text>
+                        </HStack>
+                        <Text fontSize="12.5px" color="#065F46">
+                          An instant voice meeting is currently active. Join directly below.
+                        </Text>
+                      </Box>
+                    </HStack>
+
+                    <Badge bg="#047857" color="#FFFFFF" borderRadius="full" px="3" py="1" fontSize="11px" fontWeight="800">
+                      {liveMeetings.length} Active
+                    </Badge>
+                  </Flex>
+
+                  <SimpleGrid columns={{ base: 1, md: liveMeetings.length > 1 ? 2 : 1 }} gap="3">
+                    {liveMeetings.map((live) => {
+                      const accessMeta = ACCESS_MODE_META[live.accessMode || "everyone"]
+                      return (
+                        <Flex
+                          key={live.roomId}
+                          bg="#FFFFFF"
+                          borderRadius="16px"
+                          border="1px solid #A7F3D0"
+                          p="4"
+                          direction={{ base: "column", sm: "row" }}
+                          justify="space-between"
+                          align={{ base: "stretch", sm: "center" }}
+                          gap="4"
+                        >
+                          <Box minW="0">
+                            <HStack gap="2" mb="1.5" wrap="wrap">
+                              <Badge
+                                bg={accessMeta.bg}
+                                color={accessMeta.color}
+                                border={`1px solid ${accessMeta.border}`}
+                                px="2"
+                                py="0.5"
+                                borderRadius="full"
+                                fontSize="10px"
+                                fontWeight="800"
+                              >
+                                {accessMeta.shortLabel}
+                              </Badge>
+                              {live.requireHostApproval && (
+                                <Badge bg="#FEF3C7" color="#B45309" px="2" py="0.5" borderRadius="full" fontSize="10px" fontWeight="800">
+                                  Host Approval
+                                </Badge>
+                              )}
+                              <Text fontSize="11.5px" color="#64748B" fontWeight="600">
+                                {live.participantCount} in call
+                              </Text>
+                            </HStack>
+                            <Heading as="h3" fontSize="16px" fontWeight="800" color="#0F172A" mb="0.5">
+                              {live.title}
+                            </Heading>
+                            <Text fontSize="12.5px" color="#64748B">
+                              Hosted by <strong style={{ color: "#334155" }}>{live.hostName}</strong> ·{" "}
+                              <span style={{ fontFamily: "monospace" }}>{live.roomId}</span>
+                            </Text>
+                          </Box>
+
+                          <Link href={`/meet/room/${encodeURIComponent(live.roomId)}`} style={{ flexShrink: 0 }}>
+                            <Button
+                              w={{ base: "100%", sm: "auto" }}
+                              h="44px"
+                              px="5"
+                              bg="#059669"
+                              color="#FFFFFF"
+                              borderRadius="12px"
+                              fontSize="13.5px"
+                              fontWeight="800"
+                              _hover={{ bg: "#047857" }}
+                            >
+                              <HStack gap="1.5">
+                                <Text>{live.requireHostApproval ? "Request to Join" : "Join Ongoing Call"}</Text>
+                                <ArrowRightIcon size={14} />
+                              </HStack>
+                            </Button>
+                          </Link>
+                        </Flex>
+                      )
+                    })}
+                  </SimpleGrid>
+                </Box>
+              )}
 
               {/* Join Meeting Card */}
               <Box
@@ -392,7 +517,7 @@ export function MeetDashboard() {
                 >
                   <HStack gap="2" fontSize="12.5px" color="#64748B">
                     <LockIcon size={14} color="#149191" />
-                    <Text>No account needed · Guests enter with display name &amp; host admission</Text>
+                    <Text>Open meetings allow instant entry; approval-protected rooms require host admission</Text>
                   </HStack>
 
                   <Button
@@ -504,6 +629,7 @@ export function MeetDashboard() {
 function MeetingCard({ meeting }: { meeting: MeetRoomSummary }) {
   const isEnded = meeting.status === "ended"
   const isLive = meeting.status === "active"
+  const accessMeta = ACCESS_MODE_META[meeting.accessMode || "everyone"]
 
   return (
     <Box
@@ -518,18 +644,35 @@ function MeetingCard({ meeting }: { meeting: MeetRoomSummary }) {
     >
       <Box>
         <HStack justify="space-between" align="center" mb="2" wrap="wrap" gap="2">
-          <Badge
-            bg={isLive ? "#ECFDF5" : isEnded ? "#F1F5F9" : "#EFF6FF"}
-            color={isLive ? "#047857" : isEnded ? "#475569" : "#1D4ED8"}
-            px="2.5"
-            py="0.5"
-            borderRadius="full"
-            fontSize="10.5px"
-            fontWeight="800"
-            textTransform="uppercase"
-          >
-            {isLive ? "● Live Now" : isEnded ? "Completed" : "Scheduled"}
-          </Badge>
+          <HStack gap="1.5" wrap="wrap">
+            <Badge
+              bg={isLive ? "#ECFDF5" : isEnded ? "#F1F5F9" : "#EFF6FF"}
+              color={isLive ? "#047857" : isEnded ? "#475569" : "#1D4ED8"}
+              px="2.5"
+              py="0.5"
+              borderRadius="full"
+              fontSize="10.5px"
+              fontWeight="800"
+              textTransform="uppercase"
+            >
+              {isLive ? "● Live Now" : isEnded ? "Completed" : "Scheduled"}
+            </Badge>
+
+            {meeting.accessMode && meeting.accessMode !== "everyone" && (
+              <Badge
+                bg={accessMeta.bg}
+                color={accessMeta.color}
+                border={`1px solid ${accessMeta.border}`}
+                px="2"
+                py="0.5"
+                borderRadius="full"
+                fontSize="10px"
+                fontWeight="800"
+              >
+                {accessMeta.shortLabel}
+              </Badge>
+            )}
+          </HStack>
 
           <Text fontSize="11.5px" fontFamily="monospace" color="#64748B" fontWeight="600">
             {meeting.roomId}

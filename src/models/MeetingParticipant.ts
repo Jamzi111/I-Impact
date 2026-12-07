@@ -6,6 +6,8 @@ export interface IMeetingParticipant extends Document {
   meetingId: mongoose.Types.ObjectId
   roomId: string
   participantId: string
+  userId?: string | null
+  userEmail?: string | null
   displayName: string
   role: "host" | "guest"
   status: MeetingParticipantStatus
@@ -36,6 +38,17 @@ const MeetingParticipantSchema = new Schema<IMeetingParticipant>(
       unique: true,
       trim: true,
       index: true,
+    },
+    userId: {
+      type: String,
+      default: null,
+      index: true,
+    },
+    userEmail: {
+      type: String,
+      default: null,
+      lowercase: true,
+      trim: true,
     },
     displayName: {
       type: String,

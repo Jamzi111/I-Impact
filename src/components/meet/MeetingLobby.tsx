@@ -26,11 +26,12 @@ import {
   CheckCircleIcon,
 } from "@/components/icons"
 import { MeetHeader } from "./MeetHeader"
-import { extractRoomIdFromInput } from "./types"
+import { ACCESS_MODE_META, MeetingAccessMode, extractRoomIdFromInput } from "./types"
 
 interface MeetingLobbyProps {
   initialRoomId?: string
   meetingTitle?: string
+  accessMode?: MeetingAccessMode
   requireHostApproval?: boolean
   isHost?: boolean
   defaultDisplayName?: string
@@ -49,7 +50,8 @@ interface MeetingLobbyProps {
 export function MeetingLobby({
   initialRoomId = "",
   meetingTitle,
-  requireHostApproval = true,
+  accessMode = "everyone",
+  requireHostApproval = false,
   isHost = false,
   defaultDisplayName = "",
   externalWaitingStatus = null,
@@ -286,6 +288,18 @@ export function MeetingLobby({
                     <Badge bg="#EFF6FF" color="#051B64" px="2.5" py="0.5" borderRadius="full" fontSize="11px" fontWeight="800">
                       PRE-CALL AUDIO LOBBY
                     </Badge>
+                    <Badge
+                      bg={ACCESS_MODE_META[accessMode].bg}
+                      color={ACCESS_MODE_META[accessMode].color}
+                      border={`1px solid ${ACCESS_MODE_META[accessMode].border}`}
+                      px="2.5"
+                      py="0.5"
+                      borderRadius="full"
+                      fontSize="11px"
+                      fontWeight="800"
+                    >
+                      {ACCESS_MODE_META[accessMode].shortLabel}
+                    </Badge>
                     {initialRoomId && (
                       <Badge bg="#F1F5F9" color="#475569" px="2.5" py="0.5" borderRadius="full" fontSize="11px" fontFamily="monospace">
                         {initialRoomId}
@@ -479,7 +493,9 @@ export function MeetingLobby({
                       ? "You are joining as the Meeting Host with full room controls."
                       : requireHostApproval
                       ? "Waiting room enabled: the host will admit you once you request to join."
-                      : "Open link access: you will enter the voice room directly."}
+                      : accessMode === "everyone"
+                      ? "Open link access: you will enter the voice room directly."
+                      : "Access verified: you will enter the voice room directly."}
                   </Text>
                 </HStack>
 

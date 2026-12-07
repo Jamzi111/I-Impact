@@ -20,21 +20,33 @@ import {
   MicIcon,
   CopyIcon,
   CheckIcon,
-  ShieldCheckIcon,
   LockIcon,
   ArrowRightIcon,
-  SparklesIcon,
 } from "@/components/icons"
 import { MeetHeader } from "./MeetHeader"
-import { generateOpaqueRoomId } from "./types"
+import { AccessControlSelector } from "./AccessControlSelector"
+import { MeetingAccessMode, generateOpaqueRoomId } from "./types"
+
+const CREATOR_ROLES = [
+  "superadmin",
+  "admin",
+  "meeting_host",
+  "coordinator",
+  "reviewer",
+  "content_manager",
+]
 
 export function CreateMeeting() {
   const router = useRouter()
   const [staffName, setStaffName] = useState<string | null>(null)
+  const [canCreate, setCanCreate] = useState(false)
   const [checkingAuth, setCheckingAuth] = useState(true)
 
   const [title, setTitle] = useState("")
-  const [requireHostApproval, setRequireHostApproval] = useState(true)
+  const [accessMode, setAccessMode] = useState<MeetingAccessMode>("everyone")
+  const [requireHostApproval, setRequireHostApproval] = useState(false)
+  const [selectedUserIds, setSelectedUserIds] = useState<string[]>([])
+  const [selectedEmails, setSelectedEmails] = useState<string[]>([])
   const [roomId, setRoomId] = useState("")
   const [copied, setCopied] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -50,6 +62,7 @@ export function CreateMeeting() {
         if (!active) return
         if (data?.authenticated && data?.admin?.name) {
           setStaffName(data.admin.name)
+          setCanCreate(CREATOR_ROLES.includes(data.admin.role))
         }
       })
       .catch(() => {})
@@ -75,20 +88,46 @@ export function CreateMeeting() {
     }
   }
 
-  const handleCreate = (e: React.FormEvent) => {
+  const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!title.trim()) {
       setError("Please enter a meeting title before launching.")
       return
     }
+    if (accessMode === "selected" && selectedUserIds.length === 0 && selectedEmails.length === 0) {
+      setError("Please select at least one participant or email address for this meeting.")
+      return
+    }
     setError(null)
     setLaunching(true)
-    const params = new URLSearchParams({
-      host: "1",
-      title: title.trim(),
-      approval: requireHostApproval ? "1" : "0",
-    })
-    router.push(`/meet/room/${encodeURIComponent(roomId)}?${params.toString()}`)
+
+    try {
+      const res = await fetch("/api/meet/create", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: title.trim(),
+          mode: "instant",
+          accessMode,
+          requireHostApproval,
+          allowedUserIds: selectedUserIds,
+          allowedEmails: selectedEmails,
+          roomId,
+        }),
+      })
+      const data = await res.json()
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || "Failed to create meeting.")
+      }
+      const params = new URLSearchParams({
+        host: "1",
+        ...(data.hostParticipantId ? { pid: data.hostParticipantId } : {}),
+      })
+      router.push(`/meet/room/${encodeURIComponent(data.meeting.roomId)}?${params.toString()}`)
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Unable to create meeting.")
+      setLaunching(false)
+    }
   }
 
   return (
@@ -103,7 +142,7 @@ export function CreateMeeting() {
               Verifying I-IMPACT staff authorization...
             </Text>
           </VStack>
-        ) : !staffName ? (
+        ) : !staffName || !canCreate ? (
           <Box
             bg="#FFFFFF"
             borderRadius="24px"
@@ -252,76 +291,17 @@ export function CreateMeeting() {
                   </Flex>
                 </Box>
 
-                {/* Guest Access Control */}
-                <Box>
-                  <Text fontSize="13px" fontWeight="700" color="#334155" mb="2" display="block">
-                    Guest Entry &amp; Waiting Room
-                  </Text>
-                  <VStack align="stretch" gap="2.5">
-                    <Box
-                      role="button"
-                      tabIndex={0}
-                      cursor="pointer"
-                      onClick={() => setRequireHostApproval(true)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" || e.key === " ") {
-                          e.preventDefault()
-                          setRequireHostApproval(true)
-                        }
-                      }}
-                      textAlign="left"
-                      p="4"
-                      borderRadius="12px"
-                      border="1.5px solid"
-                      borderColor={requireHostApproval ? "#149191" : "#E2E8F0"}
-                      bg={requireHostApproval ? "#F0FDFA" : "#FFFFFF"}
-                    >
-                      <Flex justify="space-between" align="center" mb="1">
-                        <HStack gap="2">
-                          <ShieldCheckIcon size={16} color={requireHostApproval ? "#0F766E" : "#64748B"} />
-                          <Text fontSize="14px" fontWeight="800" color="#0F172A">
-                            Waiting Room (Host Approval Required)
-                          </Text>
-                        </HStack>
-                        <Badge bg="#CCFBF1" color="#0F766E" fontSize="10px" fontWeight="800">
-                          RECOMMENDED
-                        </Badge>
-                      </Flex>
-                      <Text fontSize="12.5px" color="#475569">
-                        Guests request to join with their name and wait until you admit them.
-                      </Text>
-                    </Box>
-
-                    <Box
-                      role="button"
-                      tabIndex={0}
-                      cursor="pointer"
-                      onClick={() => setRequireHostApproval(false)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" || e.key === " ") {
-                          e.preventDefault()
-                          setRequireHostApproval(false)
-                        }
-                      }}
-                      textAlign="left"
-                      p="4"
-                      borderRadius="12px"
-                      border="1.5px solid"
-                      borderColor={!requireHostApproval ? "#051B64" : "#E2E8F0"}
-                      bg={!requireHostApproval ? "#F8FAFC" : "#FFFFFF"}
-                    >
-                      <HStack gap="2" mb="1">
-                        <SparklesIcon size={16} color={!requireHostApproval ? "#051B64" : "#64748B"} />
-                        <Text fontSize="14px" fontWeight="800" color="#0F172A">
-                          Open Link Entry
-                        </Text>
-                      </HStack>
-                      <Text fontSize="12.5px" color="#475569">
-                        Anyone with the invitation link can enter directly after checking their microphone.
-                      </Text>
-                    </Box>
-                  </VStack>
-                </Box>
+                {/* Access Control Policy */}
+                <AccessControlSelector
+                  accessMode={accessMode}
+                  onAccessModeChange={setAccessMode}
+                  requireHostApproval={requireHostApproval}
+                  onRequireHostApprovalChange={setRequireHostApproval}
+                  selectedUserIds={selectedUserIds}
+                  onSelectedUserIdsChange={setSelectedUserIds}
+                  selectedEmails={selectedEmails}
+                  onSelectedEmailsChange={setSelectedEmails}
+                />
 
                 {/* Generated Shareable Link */}
                 <Box bg="#F8FAFC" border="1px solid #E2E8F0" borderRadius="14px" p="4">

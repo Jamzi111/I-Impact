@@ -4,6 +4,8 @@ import Meeting from "@/models/Meeting"
 import MeetingParticipant from "@/models/MeetingParticipant"
 import {
   getAuthenticatedStaff,
+  canCreateMeeting,
+  buildMeetingAccessConfig,
   generateOpaqueRoomId,
   generateOpaqueParticipantId,
 } from "@/lib/meet-auth"
@@ -14,7 +16,7 @@ export const revalidate = 0
 export async function POST(request: NextRequest) {
   try {
     const session = await getAuthenticatedStaff(request)
-    if (!session) {
+    if (!session || !canCreateMeeting(session)) {
       return NextResponse.json(
         { success: false, error: "Only authorized I-IMPACT staff can create meetings." },
         { status: 401 }
@@ -28,13 +30,42 @@ export async function POST(request: NextRequest) {
       scheduledDate,
       scheduledTime,
       durationMinutes = 45,
-      requireHostApproval = true,
+      accessMode = "everyone",
+      requireHostApproval,
+      allowedUserIds = [],
+      allowedEmails = [],
       roomId: requestedRoomId,
     } = body
 
     if (!title || typeof title !== "string" || !title.trim()) {
       return NextResponse.json(
         { success: false, error: "Meeting title is required." },
+        { status: 400 }
+      )
+    }
+
+    const isInstant = mode === "instant"
+    // Instant meetings default to open direct entry (everyone allowed to join) unless host overrides
+    const resolvedApproval =
+      requireHostApproval !== undefined ? Boolean(requireHostApproval) : !isInstant
+
+    const access = buildMeetingAccessConfig({
+      accessMode,
+      requireHostApproval: resolvedApproval,
+      allowedUserIds,
+      allowedEmails,
+    })
+
+    if (
+      access.mode === "selected" &&
+      access.allowedUserIds.length === 0 &&
+      access.allowedEmails.length === 0
+    ) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Please select at least one participant or email address for a Selected Participants meeting.",
+        },
         { status: 400 }
       )
     }
@@ -63,15 +94,14 @@ export async function POST(request: NextRequest) {
         ? requestedRoomId
         : generateOpaqueRoomId()
 
-    const isInstant = mode === "instant"
-
     const meeting = await Meeting.create({
       roomId,
       title: title.trim(),
       hostId: session.adminId,
       hostName: session.name || "I-IMPACT Host",
       status: isInstant ? "active" : "scheduled",
-      requireHostApproval: Boolean(requireHostApproval),
+      access,
+      requireHostApproval: access.requireHostApproval,
       audioOnly: true,
       maxParticipants: 2000,
       scheduledFor: scheduledForDate,
@@ -87,6 +117,8 @@ export async function POST(request: NextRequest) {
         meetingId: meeting._id,
         roomId: meeting.roomId,
         participantId: hostParticipantId,
+        userId: session.adminId,
+        userEmail: session.email,
         displayName: session.name || "I-IMPACT Host",
         role: "host",
         status: "admitted",
@@ -103,6 +135,7 @@ export async function POST(request: NextRequest) {
           title: meeting.title,
           hostName: meeting.hostName,
           status: meeting.status,
+          access: meeting.access,
           requireHostApproval: meeting.requireHostApproval,
           scheduledFor: meeting.scheduledFor,
           durationMinutes: meeting.durationMinutes,

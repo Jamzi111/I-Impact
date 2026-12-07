@@ -1,11 +1,30 @@
 import mongoose, { Schema, Model, Document } from "mongoose"
 
+export type AdminRole =
+  | "superadmin"
+  | "admin"
+  | "meeting_host"
+  | "reviewer"
+  | "content_manager"
+  | "coordinator"
+  | "member"
+
+export type OrganizationalGroup = "ESCO" | "Staff" | "Volunteers" | "Members"
+
+export const ORGANIZATIONAL_GROUPS: OrganizationalGroup[] = [
+  "ESCO",
+  "Staff",
+  "Volunteers",
+  "Members",
+]
+
 export interface IAdmin extends Document {
   name: string
   email: string
   passwordHash: string
   salt: string
-  role: "superadmin" | "admin" | "reviewer" | "content_manager" | "coordinator"
+  role: AdminRole
+  groups: OrganizationalGroup[]
   isActive: boolean
   lastLogin?: Date
   resetPasswordToken?: string
@@ -20,8 +39,21 @@ const AdminSchema = new Schema<IAdmin>(
     salt: { type: String, required: true },
     role: {
       type: String,
-      enum: ["superadmin", "admin", "reviewer", "content_manager", "coordinator"],
+      enum: [
+        "superadmin",
+        "admin",
+        "meeting_host",
+        "reviewer",
+        "content_manager",
+        "coordinator",
+        "member",
+      ],
       default: "admin",
+    },
+    groups: {
+      type: [String],
+      enum: ["ESCO", "Staff", "Volunteers", "Members"],
+      default: [],
     },
     isActive: { type: Boolean, default: true },
     lastLogin: { type: Date },

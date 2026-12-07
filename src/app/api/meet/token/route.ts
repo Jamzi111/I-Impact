@@ -3,6 +3,11 @@ import connectDB from "@/lib/mongodb"
 import Meeting from "@/models/Meeting"
 import MeetingParticipant from "@/models/MeetingParticipant"
 import { createLiveKitToken } from "@/lib/livekit"
+import {
+  getAuthenticatedStaff,
+  normalizeMeetingAccess,
+  verifyParticipantAccess,
+} from "@/lib/meet-auth"
 
 export const dynamic = "force-dynamic"
 export const revalidate = 0
@@ -24,7 +29,9 @@ export async function POST(request: NextRequest) {
 
     await connectDB()
 
-    const meeting = await Meeting.findOne({ roomId }).select("status").lean()
+    const meeting = await Meeting.findOne({ roomId })
+      .select("status hostId access requireHostApproval")
+      .lean()
     if (!meeting) {
       return NextResponse.json(
         { success: false, error: "Meeting not found." },
@@ -45,7 +52,7 @@ export async function POST(request: NextRequest) {
       participantId,
       status: "admitted",
     })
-      .select("participantId displayName role")
+      .select("participantId userId userEmail displayName role")
       .lean()
 
     if (!participant) {
@@ -53,6 +60,26 @@ export async function POST(request: NextRequest) {
         { success: false, error: "You are not admitted to this meeting room." },
         { status: 403 }
       )
+    }
+
+    // SECURITY RULE: Re-verify meeting access policy before issuing a LiveKit token
+    const access = normalizeMeetingAccess(meeting)
+    if (access.requireAuthentication) {
+      const session = await getAuthenticatedStaff(request)
+      if (!session || !participant.userId || session.adminId !== participant.userId) {
+        return NextResponse.json(
+          { success: false, error: "Authentication is required to obtain a token for this restricted meeting." },
+          { status: 401 }
+        )
+      }
+
+      const policyCheck = await verifyParticipantAccess(participant, meeting)
+      if (!policyCheck.allowed) {
+        return NextResponse.json(
+          { success: false, error: policyCheck.reason || "Access policy verification failed." },
+          { status: 403 }
+        )
+      }
     }
 
     const { token, url } = await createLiveKitToken({

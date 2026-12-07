@@ -48,11 +48,30 @@ interface SystemSettingsData {
   }
 }
 
+type TeamRole =
+  | "superadmin"
+  | "admin"
+  | "meeting_host"
+  | "reviewer"
+  | "content_manager"
+  | "coordinator"
+  | "member"
+
+type OrgGroup = "ESCO" | "Staff" | "Volunteers" | "Members"
+
+const ORG_GROUPS: { id: OrgGroup; label: string; desc: string }[] = [
+  { id: "ESCO", label: "ESCO", desc: "Executive / ESCO council members" },
+  { id: "Staff", label: "Staff", desc: "Core I-IMPACT staff members" },
+  { id: "Volunteers", label: "Volunteers", desc: "Program & event volunteers" },
+  { id: "Members", label: "Members", desc: "Registered community members" },
+]
+
 interface AdminUser {
   _id: string
   name: string
   email: string
-  role: "superadmin" | "admin" | "reviewer" | "content_manager"
+  role: TeamRole
+  groups?: OrgGroup[]
   isActive: boolean
   lastLogin?: string
   createdAt?: string
@@ -62,7 +81,8 @@ interface AdminInviteItem {
   _id: string
   name: string
   email: string
-  role: "superadmin" | "admin" | "reviewer" | "content_manager"
+  role: TeamRole
+  groups?: OrgGroup[]
   status: "pending" | "accepted" | "revoked" | "expired"
   invitedBy: string
   expiresAt: string
@@ -83,7 +103,14 @@ const ROLE_INFO: Record<string, { label: string; bg: string; color: string; bord
     bg: "#ECFDF5",
     color: "#059669",
     border: "#A7F3D0",
-    desc: "Manage applications, volunteers, cohorts, events, and notifications.",
+    desc: "Manage applications, volunteers, cohorts, events, meetings, and notifications.",
+  },
+  meeting_host: {
+    label: "Meeting Host",
+    bg: "#F0FDFA",
+    color: "#0F766E",
+    border: "#99F6E4",
+    desc: "Create and host I-IMPACT Meet rooms and manage participants.",
   },
   reviewer: {
     label: "Reviewer",
@@ -98,6 +125,20 @@ const ROLE_INFO: Record<string, { label: string; bg: string; color: string; bord
     color: "#7C3AED",
     border: "#DDD6FE",
     desc: "Manage live event banners, broadcasts, and media news content.",
+  },
+  coordinator: {
+    label: "Coordinator",
+    bg: "#E0F2FE",
+    color: "#0369A1",
+    border: "#BAE6FD",
+    desc: "Coordinate cohort activities, volunteers, and community sessions.",
+  },
+  member: {
+    label: "Member (Meet Access)",
+    bg: "#F1F5F9",
+    color: "#334155",
+    border: "#CBD5E1",
+    desc: "Verified I-IMPACT member account for group-restricted meetings (no admin console access).",
   },
 }
 
@@ -122,7 +163,8 @@ export default function AdminSettingsPage() {
   const [isInviteModalOpen, setIsInviteModalOpen] = useState(false)
   const [inviteName, setInviteName] = useState("")
   const [inviteEmail, setInviteEmail] = useState("")
-  const [inviteRole, setInviteRole] = useState<"superadmin" | "admin" | "reviewer" | "content_manager">("admin")
+  const [inviteRole, setInviteRole] = useState<TeamRole>("admin")
+  const [inviteGroups, setInviteGroups] = useState<OrgGroup[]>([])
   const [submittingInvite, setSubmittingInvite] = useState(false)
 
   // Action busy states
@@ -192,6 +234,7 @@ export default function AdminSettingsPage() {
           name: inviteName.trim(),
           email: inviteEmail.trim(),
           role: inviteRole,
+          groups: inviteGroups,
         }),
       })
 
@@ -208,6 +251,7 @@ export default function AdminSettingsPage() {
       setInviteName("")
       setInviteEmail("")
       setInviteRole("admin")
+      setInviteGroups([])
       fetchTeam()
     } catch (err: any) {
       setTeamNotice({ type: "error", text: err.message || "Could not send invitation." })
@@ -304,6 +348,34 @@ export default function AdminSettingsPage() {
         throw new Error(data.error || "Failed to update role.")
       }
       setTeamNotice({ type: "success", text: "Administrator role updated." })
+      fetchTeam()
+    } catch (err: any) {
+      setTeamNotice({ type: "error", text: err.message })
+    } finally {
+      setActionBusyId(null)
+    }
+  }
+
+  // Toggle Organizational Group (ESCO, Staff, Volunteers, Members)
+  const handleToggleAdminGroup = async (admin: AdminUser, group: OrgGroup) => {
+    const current = admin.groups || []
+    const nextGroups = current.includes(group)
+      ? current.filter((g) => g !== group)
+      : [...current, group]
+
+    try {
+      setActionBusyId(admin._id)
+      setTeamNotice(null)
+      const res = await fetch(`/api/admin/team/${admin._id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ groups: nextGroups }),
+      })
+      const data = await res.json()
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || "Failed to update group membership.")
+      }
+      setTeamNotice({ type: "success", text: `Updated groups for ${admin.name}.` })
       fetchTeam()
     } catch (err: any) {
       setTeamNotice({ type: "error", text: err.message })
@@ -615,6 +687,9 @@ export default function AdminSettingsPage() {
                         Assigned Role
                       </Box>
                       <Box as="th" py="3.5" px="4" fontSize="11.5px" fontWeight="700" color="#475569" textTransform="uppercase">
+                        Org Groups
+                      </Box>
+                      <Box as="th" py="3.5" px="4" fontSize="11.5px" fontWeight="700" color="#475569" textTransform="uppercase">
                         Status
                       </Box>
                       <Box as="th" py="3.5" px="4" fontSize="11.5px" fontWeight="700" color="#475569" textTransform="uppercase">
@@ -692,8 +767,11 @@ export default function AdminSettingsPage() {
                               >
                                 <option value="superadmin">Super Admin</option>
                                 <option value="admin">Administrator</option>
+                                <option value="meeting_host">Meeting Host</option>
                                 <option value="reviewer">Reviewer</option>
                                 <option value="content_manager">Content Manager</option>
+                                <option value="coordinator">Coordinator</option>
+                                <option value="member">Member (Meet Access)</option>
                               </select>
                             ) : (
                               <Badge
@@ -709,6 +787,44 @@ export default function AdminSettingsPage() {
                                 {roleConfig.label}
                               </Badge>
                             )}
+                          </Box>
+
+                          {/* Organizational Groups */}
+                          <Box as="td" py="3.5" px="4">
+                            <HStack gap="1.5" wrap="wrap">
+                              {ORG_GROUPS.map((grp) => {
+                                const isAssigned = (adm.groups || []).includes(grp.id)
+                                if (!isSuperAdmin && !isAssigned) return null
+                                return (
+                                  <Button
+                                    key={grp.id}
+                                    type="button"
+                                    size="xs"
+                                    h="24px"
+                                    px="2"
+                                    borderRadius="full"
+                                    fontSize="10.5px"
+                                    fontWeight="800"
+                                    bg={isAssigned ? "#0F766E" : "#F8FAFC"}
+                                    color={isAssigned ? "#FFFFFF" : "#64748B"}
+                                    border="1px solid"
+                                    borderColor={isAssigned ? "#0F766E" : "#CBD5E1"}
+                                    opacity={isSuperAdmin ? 1 : 0.9}
+                                    cursor={isSuperAdmin ? "pointer" : "default"}
+                                    disabled={isBusy || !isSuperAdmin}
+                                    onClick={() => isSuperAdmin && handleToggleAdminGroup(adm, grp.id)}
+                                    _hover={isSuperAdmin ? { bg: isAssigned ? "#115E59" : "#F1F5F9" } : undefined}
+                                  >
+                                    {isAssigned ? `✓ ${grp.label}` : `+ ${grp.label}`}
+                                  </Button>
+                                )
+                              })}
+                              {!isSuperAdmin && (adm.groups || []).length === 0 && (
+                                <Text fontSize="11.5px" color="#94A3B8">
+                                  None
+                                </Text>
+                              )}
+                            </HStack>
                           </Box>
 
                           {/* Status */}
@@ -1241,12 +1357,55 @@ export default function AdminSettingsPage() {
                     }}
                   >
                     <option value="admin">Administrator (Manage applications, events, messages, broadcasts)</option>
+                    <option value="meeting_host">Meeting Host (Create & host I-IMPACT Meet sessions)</option>
                     <option value="reviewer">Reviewer (View & review applicant submissions)</option>
                     <option value="content_manager">Content Manager (Manage events, banners & media)</option>
+                    <option value="coordinator">Coordinator (Coordinate cohorts & volunteers)</option>
+                    <option value="member">Member (Sign in for group-restricted meetings only)</option>
                     <option value="superadmin">Super Admin (Full system & administrator control)</option>
                   </select>
                   <Text fontSize="11.5px" color="#64748B" mt="1.5">
                     {ROLE_INFO[inviteRole]?.desc}
+                  </Text>
+                </Box>
+
+                {/* Organizational Groups */}
+                <Box>
+                  <Text fontSize="13px" fontWeight="700" color="#334155" mb="1.5" display="block">
+                    Organizational Groups <Text as="span" fontSize="11.5px" fontWeight="500" color="#64748B">(Optional)</Text>
+                  </Text>
+                  <HStack gap="2" wrap="wrap">
+                    {ORG_GROUPS.map((grp) => {
+                      const active = inviteGroups.includes(grp.id)
+                      return (
+                        <Button
+                          key={grp.id}
+                          type="button"
+                          size="xs"
+                          h="32px"
+                          px="3"
+                          borderRadius="full"
+                          fontSize="12px"
+                          fontWeight="700"
+                          bg={active ? "#0F766E" : "#F8FAFC"}
+                          color={active ? "#FFFFFF" : "#334155"}
+                          border="1px solid"
+                          borderColor={active ? "#0F766E" : "#CBD5E1"}
+                          onClick={() =>
+                            setInviteGroups((prev) =>
+                              prev.includes(grp.id)
+                                ? prev.filter((g) => g !== grp.id)
+                                : [...prev, grp.id]
+                            )
+                          }
+                        >
+                          {active ? `✓ ${grp.label}` : `+ ${grp.label}`}
+                        </Button>
+                      )
+                    })}
+                  </HStack>
+                  <Text fontSize="11.5px" color="#64748B" mt="1.5">
+                    Used to authorize group-restricted meetings such as ESCOs-only sessions.
                   </Text>
                 </Box>
 

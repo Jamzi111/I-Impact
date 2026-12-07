@@ -1,7 +1,13 @@
-import { NextResponse } from "next/server"
+import { NextRequest, NextResponse } from "next/server"
 import connectDB from "@/lib/mongodb"
 import Meeting from "@/models/Meeting"
 import MeetingParticipant from "@/models/MeetingParticipant"
+import {
+  getAuthenticatedStaff,
+  canControlMeeting,
+  evaluateMeetingAccess,
+  normalizeMeetingAccess,
+} from "@/lib/meet-auth"
 
 export const dynamic = "force-dynamic"
 export const revalidate = 0
@@ -12,11 +18,20 @@ function formatDurationMinutes(startedAt?: Date | null, endedAt?: Date | null): 
   return `${mins}m`
 }
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
     await connectDB()
+    const user = await getAuthenticatedStaff(request)
 
-    const meetings = await Meeting.find().sort({ createdAt: -1 }).limit(50).lean()
+    const allMeetings = await Meeting.find().sort({ createdAt: -1 }).limit(50).lean()
+
+    // Filter meetings by visibility:
+    // - Open ("everyone") meetings are visible to all.
+    // - Restricted meetings are visible only to eligible users or admins/controllers.
+    const meetings = allMeetings.filter((m: any) => {
+      if (canControlMeeting(user, m)) return true
+      return evaluateMeetingAccess(user, m).allowed
+    })
 
     // Count active/admitted or total joined participants per room
     const roomIds = meetings.map((m: any) => m.roomId)
@@ -48,51 +63,60 @@ export async function GET() {
 
     const upcoming = meetings
       .filter((m: any) => m.status === "active" || m.status === "scheduled")
-      .map((m: any) => ({
-        roomId: m.roomId,
-        title: m.title,
-        hostName: m.hostName,
-        status: m.status,
-        requireHostApproval: m.requireHostApproval,
-        participantCount: activeCountMap[m.roomId] || 0,
-        createdAt: new Date(m.createdAt).toLocaleDateString([], {
-          month: "short",
-          day: "numeric",
-          year: "numeric",
-        }),
-        scheduledFor:
-          m.status === "active"
-            ? "Live Now"
-            : m.scheduledFor
-            ? `${new Date(m.scheduledFor).toLocaleString([], {
-                weekday: "short",
-                month: "short",
-                day: "numeric",
-                hour: "2-digit",
-                minute: "2-digit",
-              })} (${m.durationMinutes || 45}m)`
-            : "Scheduled",
-      }))
+      .map((m: any) => {
+        const access = normalizeMeetingAccess(m)
+        return {
+          roomId: m.roomId,
+          title: m.title,
+          hostName: m.hostName,
+          status: m.status,
+          accessMode: access.mode,
+          requireHostApproval: access.requireHostApproval,
+          participantCount: activeCountMap[m.roomId] || 0,
+          createdAt: new Date(m.createdAt).toLocaleDateString([], {
+            month: "short",
+            day: "numeric",
+            year: "numeric",
+          }),
+          scheduledFor:
+            m.status === "active"
+              ? "Live Now"
+              : m.scheduledFor
+              ? `${new Date(m.scheduledFor).toLocaleString([], {
+                  weekday: "short",
+                  month: "short",
+                  day: "numeric",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })} (${m.durationMinutes || 45}m)`
+              : "Scheduled",
+        }
+      })
 
     const previous = meetings
       .filter((m: any) => m.status === "ended")
-      .map((m: any) => ({
-        roomId: m.roomId,
-        title: m.title,
-        hostName: m.hostName,
-        status: m.status,
-        requireHostApproval: m.requireHostApproval,
-        participantCount: totalCountMap[m.roomId] || 0,
-        createdAt: new Date(m.endedAt || m.createdAt).toLocaleDateString([], {
-          month: "short",
-          day: "numeric",
-          year: "numeric",
-        }),
-        durationLabel: formatDurationMinutes(
-          m.startedAt ? new Date(m.startedAt) : null,
-          m.endedAt ? new Date(m.endedAt) : null
-        ) || `${m.durationMinutes || 45}m`,
-      }))
+      .map((m: any) => {
+        const access = normalizeMeetingAccess(m)
+        return {
+          roomId: m.roomId,
+          title: m.title,
+          hostName: m.hostName,
+          status: m.status,
+          accessMode: access.mode,
+          requireHostApproval: access.requireHostApproval,
+          participantCount: totalCountMap[m.roomId] || 0,
+          createdAt: new Date(m.endedAt || m.createdAt).toLocaleDateString([], {
+            month: "short",
+            day: "numeric",
+            year: "numeric",
+          }),
+          durationLabel:
+            formatDurationMinutes(
+              m.startedAt ? new Date(m.startedAt) : null,
+              m.endedAt ? new Date(m.endedAt) : null
+            ) || `${m.durationMinutes || 45}m`,
+        }
+      })
 
     return NextResponse.json({
       success: true,

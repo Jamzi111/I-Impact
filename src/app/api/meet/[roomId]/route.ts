@@ -2,7 +2,11 @@ import { NextRequest, NextResponse } from "next/server"
 import connectDB from "@/lib/mongodb"
 import Meeting from "@/models/Meeting"
 import MeetingParticipant from "@/models/MeetingParticipant"
-import { getAuthenticatedStaff, canControlMeeting } from "@/lib/meet-auth"
+import {
+  getAuthenticatedStaff,
+  canControlMeeting,
+  evaluateMeetingAccess,
+} from "@/lib/meet-auth"
 
 export const dynamic = "force-dynamic"
 export const revalidate = 0
@@ -26,7 +30,35 @@ export async function GET(
     }
 
     const session = await getAuthenticatedStaff(request)
-    const isAdminOrCreator = canControlMeeting(session, meeting)
+    const accessEval = evaluateMeetingAccess(session, meeting)
+    const isAdminOrCreator = canControlMeeting(session, meeting) && accessEval.allowed
+
+    if (!accessEval.allowed) {
+      return NextResponse.json({
+        success: true,
+        accessDenied: true,
+        requiresAuth: accessEval.requiresAuth && !session,
+        accessDeniedReason: accessEval.reason || "You do not have permission to access this meeting.",
+        canControlRoom: false,
+        staffName: session?.name || null,
+        staffEmail: session?.email || null,
+        meeting: {
+          roomId: meeting.roomId,
+          title: meeting.title,
+          hostName: meeting.hostName,
+          status: meeting.status,
+          accessMode: accessEval.access.mode,
+          requireHostApproval: accessEval.access.requireHostApproval,
+          requireAuthentication: accessEval.access.requireAuthentication,
+          startedAt: meeting.startedAt,
+          endedAt: meeting.endedAt,
+          scheduledFor: meeting.scheduledFor,
+        },
+        participants: [],
+        waitingGuests: [],
+        myStatus: null,
+      })
+    }
 
     // Fetch admitted participants currently on the call
     const admittedDocs = await MeetingParticipant.find({
@@ -84,14 +116,19 @@ export async function GET(
 
     return NextResponse.json({
       success: true,
+      accessDenied: false,
+      requiresAuth: false,
       canControlRoom: isAdminOrCreator,
       staffName: session?.name || null,
+      staffEmail: session?.email || null,
       meeting: {
         roomId: meeting.roomId,
         title: meeting.title,
         hostName: meeting.hostName,
         status: meeting.status,
-        requireHostApproval: meeting.requireHostApproval,
+        accessMode: accessEval.access.mode,
+        requireHostApproval: accessEval.access.requireHostApproval,
+        requireAuthentication: accessEval.access.requireAuthentication,
         startedAt: meeting.startedAt,
         endedAt: meeting.endedAt,
         scheduledFor: meeting.scheduledFor,

@@ -16,9 +16,10 @@ export async function middleware(request: NextRequest) {
     const session = token ? await verifySessionToken(token) : null
     const isAuthenticated = !!session
 
-    // If already authenticated and trying to access login page, redirect to /admin
+    // If already authenticated and trying to access login page, redirect appropriately
     if (pathname === "/admin/login" && isAuthenticated) {
-      return NextResponse.redirect(new URL("/admin", request.url))
+      const target = session?.role === "member" ? "/meet" : "/admin"
+      return NextResponse.redirect(new URL(target, request.url))
     }
 
     // If NOT authenticated and trying to access protected admin page, redirect to login
@@ -26,6 +27,12 @@ export async function middleware(request: NextRequest) {
       const loginUrl = new URL("/admin/login", request.url)
       loginUrl.searchParams.set("from", pathname)
       return NextResponse.redirect(loginUrl)
+    }
+
+    // Standard member accounts (e.g. ESCO / Volunteers / Members) can sign in for meetings
+    // but should not enter the administrative management console
+    if (!isPublicAuthPage && isAuthenticated && session?.role === "member") {
+      return NextResponse.redirect(new URL("/meet", request.url))
     }
   }
 

@@ -101,8 +101,8 @@ function AcceptInviteContent() {
         throw new Error(data.error || "Failed to activate administrator account.")
       }
 
-      // Hard redirect to load full admin workspace with cookies
-      window.location.href = "/admin"
+      // Hard redirect to load full workspace with cookies
+      window.location.href = data.admin?.role === "member" ? "/meet" : "/admin"
     } catch (err: any) {
       setFormError(err.message || "An unexpected error occurred. Please try again.")
       setSubmitting(false)

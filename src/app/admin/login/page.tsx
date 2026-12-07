@@ -55,8 +55,11 @@ function LoginForm() {
         throw new Error(data.error || "Authentication failed. Please check your credentials.")
       }
 
-      // Hard redirect to load admin layout with session cookies set
-      window.location.href = from
+      // Hard redirect to load workspace with session cookies set
+      const explicitFrom = searchParams.get("from")
+      const target =
+        explicitFrom || (data.admin?.role === "member" ? "/meet" : "/admin")
+      window.location.href = target
     } catch (err: any) {
       console.error("Login submission error:", err)
       setErrorMessage(err.message || "An unexpected error occurred. Please try again.")

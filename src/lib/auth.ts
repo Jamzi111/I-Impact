@@ -10,6 +10,7 @@ export interface AdminSessionPayload {
   name: string
   email: string
   role: string
+  groups?: string[]
   exp: number
 }
 

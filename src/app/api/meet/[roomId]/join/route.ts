@@ -5,6 +5,7 @@ import MeetingParticipant from "@/models/MeetingParticipant"
 import {
   getAuthenticatedStaff,
   canControlMeeting,
+  evaluateMeetingAccess,
   generateOpaqueParticipantId,
 } from "@/lib/meet-auth"
 
@@ -38,6 +39,21 @@ export async function POST(
     }
 
     const session = await getAuthenticatedStaff(request)
+    const accessEval = evaluateMeetingAccess(session, meeting)
+
+    if (!accessEval.allowed) {
+      return NextResponse.json(
+        {
+          success: false,
+          requiresAuth: accessEval.requiresAuth && !session,
+          error:
+            accessEval.reason ||
+            "You do not have permission to join this meeting.",
+        },
+        { status: accessEval.requiresAuth && !session ? 401 : 403 }
+      )
+    }
+
     const isAdminOrCreator = canControlMeeting(session, meeting)
 
     const displayName =
@@ -74,16 +90,18 @@ export async function POST(
     const participantId = generateOpaqueParticipantId()
     const role = isAdminOrCreator ? "host" : "guest"
     const initialStatus =
-      isAdminOrCreator || !meeting.requireHostApproval ? "admitted" : "waiting"
+      isAdminOrCreator || !accessEval.access.requireHostApproval ? "admitted" : "waiting"
 
     await MeetingParticipant.create({
       meetingId: meeting._id,
       roomId,
       participantId,
+      userId: session?.adminId || null,
+      userEmail: session?.email || null,
       displayName,
       role,
       status: initialStatus,
-      isMuted: isAdminOrCreator ? Boolean(joinMuted) : Boolean(joinMuted),
+      isMuted: Boolean(joinMuted),
       joinedAt: initialStatus === "admitted" ? new Date() : null,
     })
 

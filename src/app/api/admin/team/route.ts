@@ -1,10 +1,31 @@
 import { NextRequest, NextResponse } from "next/server"
 import crypto from "crypto"
 import connectDB from "@/lib/mongodb"
-import Admin from "@/models/Admin"
+import Admin, { ORGANIZATIONAL_GROUPS, OrganizationalGroup } from "@/models/Admin"
 import AdminInvite from "@/models/AdminInvite"
 import { ADMIN_COOKIE_NAME, verifySessionToken } from "@/lib/auth"
 import { sendEmailBroadcast } from "@/lib/email"
+
+const ALLOWED_ROLES = [
+  "superadmin",
+  "admin",
+  "meeting_host",
+  "reviewer",
+  "content_manager",
+  "coordinator",
+  "member",
+]
+
+function sanitizeGroups(rawGroups: unknown): OrganizationalGroup[] {
+  if (!Array.isArray(rawGroups)) return []
+  return Array.from(
+    new Set(
+      rawGroups.filter((g): g is OrganizationalGroup =>
+        typeof g === "string" && (ORGANIZATIONAL_GROUPS as string[]).includes(g)
+      )
+    )
+  )
+}
 
 export const dynamic = "force-dynamic"
 export const revalidate = 0
@@ -40,10 +61,12 @@ export async function GET(request: NextRequest) {
       currentAdminId: session.adminId,
       admins: admins.map((a: any) => ({
         ...a,
+        groups: Array.isArray(a.groups) ? a.groups : [],
         _id: a._id.toString(),
       })),
       invites: invites.map((i: any) => ({
         ...i,
+        groups: Array.isArray(i.groups) ? i.groups : [],
         _id: i._id.toString(),
       })),
     })
@@ -73,7 +96,7 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json()
-    const { name, email: rawEmail, role = "admin" } = body
+    const { name, email: rawEmail, role = "admin", groups: rawGroups } = body
 
     if (!name || !rawEmail) {
       return NextResponse.json(
@@ -81,6 +104,9 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       )
     }
+
+    const validRole = ALLOWED_ROLES.includes(role) ? role : "admin"
+    const groups = sanitizeGroups(rawGroups)
 
     const email = rawEmail.toLowerCase().trim()
 
@@ -111,7 +137,8 @@ export async function POST(request: NextRequest) {
     const invite = new AdminInvite({
       name: name.trim(),
       email,
-      role,
+      role: validRole,
+      groups,
       token,
       invitedBy: session.name || "Super Admin",
       expiresAt,
@@ -132,10 +159,13 @@ export async function POST(request: NextRequest) {
     const roleLabels: Record<string, string> = {
       superadmin: "Super Administrator",
       admin: "Administrator",
+      meeting_host: "Meeting Host",
       reviewer: "Reviewer",
       content_manager: "Content Manager",
+      coordinator: "Coordinator",
+      member: "I-IMPACT Member",
     }
-    const roleLabel = roleLabels[role] || "Administrator"
+    const roleLabel = roleLabels[validRole] || "Administrator"
 
     const emailResult = await sendEmailBroadcast({
       to: [email],
@@ -160,6 +190,7 @@ export async function POST(request: NextRequest) {
         name: invite.name,
         email: invite.email,
         role: invite.role,
+        groups: invite.groups || [],
         status: invite.status,
         expiresAt: invite.expiresAt,
         token: invite.token,

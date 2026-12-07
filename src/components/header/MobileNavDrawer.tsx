@@ -13,17 +13,20 @@ import {
   SparklesIcon,
 } from "../icons"
 import { NAV_ITEMS, NavItem } from "./NavDropdown"
+import { LiveDot } from "../LiveDot"
 import { jumpToElement, setTargetHash } from "@/lib/scrollUtils"
 
 interface MobileNavDrawerProps {
   isOpen: boolean
   onClose: () => void
   onOpenSearch?: () => void
+  liveMeetings?: { roomId: string; title: string }[]
 }
 
 export function MobileNavDrawer({
   isOpen,
   onClose,
+  liveMeetings = [],
 }: MobileNavDrawerProps) {
   const [openAccordion, setOpenAccordion] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState("")
@@ -350,7 +353,11 @@ export function MobileNavDrawer({
           {/* Action CTAs (positioned immediately below Contact with tight spacing) */}
           <Box mt="3" pt="3" borderTop="1px solid" borderColor="gray.100">
             <VStack gap="2" w="100%">
-              <Link href="/meet" style={{ width: "100%" }} onClick={onClose}>
+              <Link
+                href={liveMeetings.length === 1 ? `/meet/room/${encodeURIComponent(liveMeetings[0].roomId)}` : "/meet"}
+                style={{ width: "100%" }}
+                onClick={onClose}
+              >
                 <Button
                   w="100%"
                   size="sm"
@@ -363,18 +370,22 @@ export function MobileNavDrawer({
                   <HStack gap="1.5">
                     <VideoIcon size={14} color="#FACC15" />
                     <Text>I-IMPACT MEET</Text>
-                    <Box
-                      bg="#EF4444"
-                      color="white"
-                      fontSize="9px"
-                      px="1.5"
-                      py="0.2"
-                      borderRadius="full"
-                      fontWeight="900"
-                      letterSpacing="wider"
-                    >
-                      LIVE
-                    </Box>
+                    {liveMeetings.length > 0 && (
+                      <HStack
+                        gap="1"
+                        bg="#059669"
+                        color="white"
+                        fontSize="9px"
+                        px="1.5"
+                        py="0.5"
+                        borderRadius="full"
+                        fontWeight="900"
+                        letterSpacing="wider"
+                      >
+                        <LiveDot color="#A7F3D0" size={4} />
+                        <Text fontSize="9px">LIVE</Text>
+                      </HStack>
+                    )}
                   </HStack>
                 </Button>
               </Link>

@@ -8,15 +8,27 @@ import {
   MenuIcon,
   SparklesIcon,
   VideoIcon,
+  ArrowRightIcon,
+  CloseIcon,
 } from "../icons"
+import { LiveDot } from "../LiveDot"
 import { NavDropdownItem, NAV_ITEMS } from "./NavDropdown"
 import { SearchPopover } from "./SearchPopover"
 import { MobileNavDrawer } from "./MobileNavDrawer"
 import { NotificationsPopover } from "./NotificationsPopover"
 
+interface LiveMeetingBarItem {
+  roomId: string
+  title: string
+  hostName: string
+  requireHostApproval: boolean
+}
+
 export function Header({ variant = "default" }: { variant?: "default" | "dark" | "frosted" | "event" | "white" } = {}) {
   const [isScrolled, setIsScrolled] = useState(false)
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
+  const [liveMeetings, setLiveMeetings] = useState<LiveMeetingBarItem[]>([])
+  const [dismissedLiveStrip, setDismissedLiveStrip] = useState(false)
 
   useEffect(() => {
     const handleScroll = () => {
@@ -29,6 +41,32 @@ export function Header({ variant = "default" }: { variant?: "default" | "dark" |
 
     window.addEventListener("scroll", handleScroll)
     return () => window.removeEventListener("scroll", handleScroll)
+  }, [])
+
+  useEffect(() => {
+    let active = true
+    const loadLiveMeetings = () => {
+      fetch("/api/meet", { cache: "no-store" })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (!active || !data?.success) return
+          const activeList = (data.upcoming || []).filter(
+            (m: { status: string }) => m.status === "active"
+          )
+          setLiveMeetings(activeList)
+        })
+        .catch(() => {})
+    }
+
+    loadLiveMeetings()
+    const interval = setInterval(loadLiveMeetings, 15000)
+    window.addEventListener("focus", loadLiveMeetings)
+
+    return () => {
+      active = false
+      clearInterval(interval)
+      window.removeEventListener("focus", loadLiveMeetings)
+    }
   }, [])
 
   const isWhiteNav = variant === "white"
@@ -158,7 +196,7 @@ export function Header({ variant = "default" }: { variant?: "default" | "dark" |
 
                 {/* Desktop CTA Button: I-IMPACT MEET (Positioned right before Donate) */}
                 <Box flexShrink={0}>
-                  <Link href="/meet">
+                  <Link href={liveMeetings.length === 1 ? `/meet/room/${encodeURIComponent(liveMeetings[0].roomId)}` : "/meet"}>
                     <Button
                       size="xs"
                       h={{ lg: "26px", xl: "28px" }}
@@ -179,19 +217,23 @@ export function Header({ variant = "default" }: { variant?: "default" | "dark" |
                       <HStack gap="1">
                         <VideoIcon size={10} color="#FACC15" />
                         <Text fontSize={{ lg: "9.5px", xl: "10.5px" }}>I-IMPACT MEET</Text>
-                        <Box
-                          bg="#EF4444"
-                          color="white"
-                          fontSize="7px"
-                          px="1"
-                          py="0.1"
-                          borderRadius="full"
-                          fontWeight="900"
-                          letterSpacing="wider"
-                          lineHeight="1"
-                        >
-                          LIVE
-                        </Box>
+                        {liveMeetings.length > 0 && (
+                          <HStack
+                            gap="1"
+                            bg="#059669"
+                            color="white"
+                            fontSize="7px"
+                            px="1.5"
+                            py="0.5"
+                            borderRadius="full"
+                            fontWeight="900"
+                            letterSpacing="wider"
+                            lineHeight="1"
+                          >
+                            <LiveDot color="#A7F3D0" size={4} />
+                            <Text fontSize="7px">LIVE</Text>
+                          </HStack>
+                        )}
                       </HStack>
                     </Button>
                   </Link>
@@ -258,10 +300,90 @@ export function Header({ variant = "default" }: { variant?: "default" | "dark" |
         </Container>
       </Box>
 
+      {/* Ongoing Live Call Strip (Visible across the website whenever an active meeting is running) */}
+      {liveMeetings.length > 0 && !dismissedLiveStrip && (
+        <Box
+          bg="linear-gradient(90deg, #051B64 0%, #0F766E 100%)"
+          color="white"
+          px={{ base: "3", sm: "6" }}
+          py="1.5"
+          borderBottom="1px solid rgba(255, 255, 255, 0.14)"
+          boxShadow="0 4px 16px rgba(5, 27, 100, 0.18)"
+        >
+          <Flex
+            maxW="1440px"
+            mx="auto"
+            align="center"
+            justify="center"
+            gap={{ base: "2", sm: "3" }}
+            position="relative"
+          >
+            <HStack gap="2" minW="0">
+              <LiveDot color="#34D399" size={7} />
+              <Text
+                fontSize={{ base: "11px", sm: "12px" }}
+                fontWeight="700"
+                truncate
+                maxW={{ base: "190px", sm: "380px", md: "540px" }}
+              >
+                Ongoing Call: {liveMeetings[0].title}
+                {liveMeetings.length > 1 ? ` (+${liveMeetings.length - 1} more)` : ""}
+              </Text>
+            </HStack>
+
+            <Link
+              href={
+                liveMeetings.length === 1
+                  ? `/meet/room/${encodeURIComponent(liveMeetings[0].roomId)}`
+                  : "/meet"
+              }
+              style={{ flexShrink: 0 }}
+            >
+              <HStack
+                gap="1"
+                bg="#10B981"
+                color="#FFFFFF"
+                px="2.5"
+                py="0.5"
+                borderRadius="full"
+                fontSize="11px"
+                fontWeight="800"
+                _hover={{ bg: "#059669" }}
+              >
+                <Text fontSize="11px">
+                  {liveMeetings.length === 1 && liveMeetings[0].requireHostApproval
+                    ? "Request to Join"
+                    : "Join Call"}
+                </Text>
+                <ArrowRightIcon size={11} />
+              </HStack>
+            </Link>
+
+            <button
+              type="button"
+              aria-label="Dismiss ongoing call banner"
+              onClick={() => setDismissedLiveStrip(true)}
+              style={{
+                background: "transparent",
+                border: "none",
+                color: "rgba(255, 255, 255, 0.75)",
+                cursor: "pointer",
+                padding: "2px",
+                display: "inline-flex",
+                alignItems: "center",
+              }}
+            >
+              <CloseIcon size={13} />
+            </button>
+          </Flex>
+        </Box>
+      )}
+
       {/* Mobile Navigation Drawer */}
       <MobileNavDrawer
         isOpen={isMobileMenuOpen}
         onClose={() => setIsMobileMenuOpen(false)}
+        liveMeetings={liveMeetings}
       />
     </Box>
   )

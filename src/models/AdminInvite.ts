@@ -1,9 +1,11 @@
 import mongoose, { Schema, Model, Document } from "mongoose"
+import type { AdminRole, OrganizationalGroup } from "./Admin"
 
 export interface IAdminInvite extends Document {
   email: string
   name: string
-  role: "superadmin" | "admin" | "reviewer" | "content_manager"
+  role: AdminRole
+  groups: OrganizationalGroup[]
   token: string
   invitedBy: string
   expiresAt: Date
@@ -19,9 +21,22 @@ const AdminInviteSchema = new Schema<IAdminInvite>(
     name: { type: String, required: true, trim: true },
     role: {
       type: String,
-      enum: ["superadmin", "admin", "reviewer", "content_manager"],
+      enum: [
+        "superadmin",
+        "admin",
+        "meeting_host",
+        "reviewer",
+        "content_manager",
+        "coordinator",
+        "member",
+      ],
       default: "admin",
       required: true,
+    },
+    groups: {
+      type: [String],
+      enum: ["ESCO", "Staff", "Volunteers", "Members"],
+      default: [],
     },
     token: { type: String, required: true, unique: true, index: true },
     invitedBy: { type: String, default: "Super Admin" },

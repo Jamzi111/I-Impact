@@ -1,8 +1,29 @@
 import { NextRequest, NextResponse } from "next/server"
 import mongoose from "mongoose"
 import connectDB from "@/lib/mongodb"
-import Admin from "@/models/Admin"
+import Admin, { ORGANIZATIONAL_GROUPS, OrganizationalGroup } from "@/models/Admin"
 import { ADMIN_COOKIE_NAME, verifySessionToken } from "@/lib/auth"
+
+const ALLOWED_ROLES = [
+  "superadmin",
+  "admin",
+  "meeting_host",
+  "reviewer",
+  "content_manager",
+  "coordinator",
+  "member",
+]
+
+function sanitizeGroups(rawGroups: unknown): OrganizationalGroup[] {
+  if (!Array.isArray(rawGroups)) return []
+  return Array.from(
+    new Set(
+      rawGroups.filter((g): g is OrganizationalGroup =>
+        typeof g === "string" && (ORGANIZATIONAL_GROUPS as string[]).includes(g)
+      )
+    )
+  )
+}
 
 export const dynamic = "force-dynamic"
 export const revalidate = 0
@@ -34,7 +55,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     }
 
     const body = await request.json()
-    const { role, isActive } = body
+    const { role, isActive, groups: rawGroups } = body
 
     await connectDB()
 
@@ -53,8 +74,12 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       }
     }
 
-    if (role && ["superadmin", "admin", "reviewer", "content_manager"].includes(role)) {
+    if (role && ALLOWED_ROLES.includes(role)) {
       targetAdmin.role = role
+    }
+
+    if (rawGroups !== undefined) {
+      targetAdmin.groups = sanitizeGroups(rawGroups)
     }
 
     if (typeof isActive === "boolean") {
@@ -65,12 +90,13 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
 
     return NextResponse.json({
       success: true,
-      message: "Administrator updated successfully",
+      message: "Team member updated successfully",
       admin: {
         _id: targetAdmin._id.toString(),
         name: targetAdmin.name,
         email: targetAdmin.email,
         role: targetAdmin.role,
+        groups: targetAdmin.groups || [],
         isActive: targetAdmin.isActive,
       },
     })

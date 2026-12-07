@@ -1,6 +1,19 @@
 import mongoose, { Schema, Model, Document } from "mongoose"
 
 export type MeetingStatus = "scheduled" | "active" | "ended"
+export type MeetingAccessMode = "everyone" | "administrators" | "escos" | "selected"
+export type MeetingAccessRuleType = "open" | "role" | "group" | "selected"
+
+export interface IMeetingAccess {
+  mode: MeetingAccessMode
+  type: MeetingAccessRuleType
+  allowedRoles: string[]
+  allowedGroups: string[]
+  allowedUserIds: string[]
+  allowedEmails: string[]
+  requireAuthentication: boolean
+  requireHostApproval: boolean
+}
 
 export interface IMeeting extends Document {
   roomId: string
@@ -8,6 +21,7 @@ export interface IMeeting extends Document {
   hostId: string
   hostName: string
   status: MeetingStatus
+  access: IMeetingAccess
   requireHostApproval: boolean
   audioOnly: boolean
   maxParticipants: number
@@ -18,6 +32,46 @@ export interface IMeeting extends Document {
   createdAt: Date
   updatedAt: Date
 }
+
+const MeetingAccessSchema = new Schema<IMeetingAccess>(
+  {
+    mode: {
+      type: String,
+      enum: ["everyone", "administrators", "escos", "selected"],
+      default: "everyone",
+    },
+    type: {
+      type: String,
+      enum: ["open", "role", "group", "selected"],
+      default: "open",
+    },
+    allowedRoles: {
+      type: [String],
+      default: [],
+    },
+    allowedGroups: {
+      type: [String],
+      default: [],
+    },
+    allowedUserIds: {
+      type: [String],
+      default: [],
+    },
+    allowedEmails: {
+      type: [String],
+      default: [],
+    },
+    requireAuthentication: {
+      type: Boolean,
+      default: false,
+    },
+    requireHostApproval: {
+      type: Boolean,
+      default: false,
+    },
+  },
+  { _id: false }
+)
 
 const MeetingSchema = new Schema<IMeeting>(
   {
@@ -49,9 +103,22 @@ const MeetingSchema = new Schema<IMeeting>(
       default: "active",
       index: true,
     },
+    access: {
+      type: MeetingAccessSchema,
+      default: () => ({
+        mode: "everyone",
+        type: "open",
+        allowedRoles: [],
+        allowedGroups: [],
+        allowedUserIds: [],
+        allowedEmails: [],
+        requireAuthentication: false,
+        requireHostApproval: false,
+      }),
+    },
     requireHostApproval: {
       type: Boolean,
-      default: true,
+      default: false,
     },
     audioOnly: {
       type: Boolean,

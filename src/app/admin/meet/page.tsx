@@ -23,12 +23,16 @@ import {
   CopyIcon,
   CheckIcon,
   MicIcon,
-  ShieldCheckIcon,
-  SparklesIcon,
   UsersIcon,
   ArrowRightIcon,
 } from "@/components/icons"
-import { MeetRoomSummary, generateOpaqueRoomId } from "@/components/meet/types"
+import { AccessControlSelector } from "@/components/meet/AccessControlSelector"
+import {
+  ACCESS_MODE_META,
+  MeetingAccessMode,
+  MeetRoomSummary,
+  generateOpaqueRoomId,
+} from "@/components/meet/types"
 
 export default function AdminMeetPage() {
   const router = useRouter()
@@ -40,7 +44,10 @@ export default function AdminMeetPage() {
   const [scheduledDate, setScheduledDate] = useState("")
   const [scheduledTime, setScheduledTime] = useState("")
   const [durationMinutes, setDurationMinutes] = useState("45")
-  const [requireHostApproval, setRequireHostApproval] = useState(true)
+  const [accessMode, setAccessMode] = useState<MeetingAccessMode>("everyone")
+  const [requireHostApproval, setRequireHostApproval] = useState(false)
+  const [selectedUserIds, setSelectedUserIds] = useState<string[]>([])
+  const [selectedEmails, setSelectedEmails] = useState<string[]>([])
   const [draftRoomId, setDraftRoomId] = useState("")
   const [copiedId, setCopiedId] = useState<string | null>(null)
   const [formError, setFormError] = useState<string | null>(null)
@@ -108,6 +115,11 @@ export default function AdminMeetPage() {
       return
     }
 
+    if (accessMode === "selected" && selectedUserIds.length === 0 && selectedEmails.length === 0) {
+      setFormError("Please select at least one participant or email address for this meeting.")
+      return
+    }
+
     const roomId = draftRoomId || generateOpaqueRoomId()
     setSubmitting(true)
 
@@ -121,7 +133,10 @@ export default function AdminMeetPage() {
           scheduledDate,
           scheduledTime,
           durationMinutes: Number(durationMinutes),
+          accessMode,
           requireHostApproval,
+          allowedUserIds: selectedUserIds,
+          allowedEmails: selectedEmails,
           roomId,
         }),
       })
@@ -338,68 +353,17 @@ export default function AdminMeetPage() {
                   </VStack>
                 )}
 
-                {/* Waiting Room Rule */}
-                <Box>
-                  <Text fontSize="12.5px" fontWeight="700" color="#334155" mb="2" display="block">
-                    Access Policy
-                  </Text>
-                  <VStack align="stretch" gap="2">
-                    <Box
-                      role="button"
-                      tabIndex={0}
-                      cursor="pointer"
-                      onClick={() => setRequireHostApproval(true)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" || e.key === " ") {
-                          e.preventDefault()
-                          setRequireHostApproval(true)
-                        }
-                      }}
-                      p="3"
-                      borderRadius="10px"
-                      border="1.5px solid"
-                      borderColor={requireHostApproval ? "#149191" : "#E2E8F0"}
-                      bg={requireHostApproval ? "#F0FDFA" : "white"}
-                    >
-                      <HStack justify="space-between">
-                        <HStack gap="2">
-                          <ShieldCheckIcon size={15} color={requireHostApproval ? "#0F766E" : "#64748B"} />
-                          <Text fontSize="13px" fontWeight="700" color="#0F172A">
-                            Waiting Room (Host Approval)
-                          </Text>
-                        </HStack>
-                        <Badge bg="#CCFBF1" color="#0F766E" fontSize="9.5px" fontWeight="800">
-                          Recommended
-                        </Badge>
-                      </HStack>
-                    </Box>
-
-                    <Box
-                      role="button"
-                      tabIndex={0}
-                      cursor="pointer"
-                      onClick={() => setRequireHostApproval(false)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" || e.key === " ") {
-                          e.preventDefault()
-                          setRequireHostApproval(false)
-                        }
-                      }}
-                      p="3"
-                      borderRadius="10px"
-                      border="1.5px solid"
-                      borderColor={!requireHostApproval ? "#051B64" : "#E2E8F0"}
-                      bg={!requireHostApproval ? "#F8FAFC" : "white"}
-                    >
-                      <HStack gap="2">
-                        <SparklesIcon size={15} color={!requireHostApproval ? "#051B64" : "#64748B"} />
-                        <Text fontSize="13px" fontWeight="700" color="#0F172A">
-                          Direct Link Entry (Open)
-                        </Text>
-                      </HStack>
-                    </Box>
-                  </VStack>
-                </Box>
+                {/* Access Control Policy */}
+                <AccessControlSelector
+                  accessMode={accessMode}
+                  onAccessModeChange={setAccessMode}
+                  requireHostApproval={requireHostApproval}
+                  onRequireHostApprovalChange={setRequireHostApproval}
+                  selectedUserIds={selectedUserIds}
+                  onSelectedUserIdsChange={setSelectedUserIds}
+                  selectedEmails={selectedEmails}
+                  onSelectedEmailsChange={setSelectedEmails}
+                />
 
                 {formError && (
                   <Text fontSize="12.5px" color="#DC2626" fontWeight="600">
@@ -463,7 +427,9 @@ export default function AdminMeetPage() {
                 </Box>
               ) : (
                 <VStack align="stretch" gap="3">
-                  {upcomingMeetings.map((m) => (
+                  {upcomingMeetings.map((m) => {
+                    const accessMeta = ACCESS_MODE_META[m.accessMode || "everyone"]
+                    return (
                     <Box
                       key={m.roomId}
                       p="4"
@@ -473,7 +439,7 @@ export default function AdminMeetPage() {
                     >
                       <Flex justify="space-between" align="flex-start" gap="3" wrap="wrap" mb="2.5">
                         <Box>
-                          <HStack gap="2" mb="1">
+                          <HStack gap="2" mb="1" wrap="wrap">
                             <Badge
                               bg={m.status === "active" ? "#ECFDF5" : "#EFF6FF"}
                               color={m.status === "active" ? "#047857" : "#1D4ED8"}
@@ -485,6 +451,17 @@ export default function AdminMeetPage() {
                             >
                               {m.status === "active" ? "● Live" : "Scheduled"}
                             </Badge>
+                            <Badge
+                              bg={accessMeta.bg}
+                              color={accessMeta.color}
+                              border={`1px solid ${accessMeta.border}`}
+                              borderRadius="full"
+                              px="2"
+                              fontSize="10px"
+                              fontWeight="800"
+                            >
+                              {accessMeta.shortLabel}
+                            </Badge>
                             <Text fontSize="11.5px" fontFamily="monospace" color="#64748B">
                               {m.roomId}
                             </Text>
@@ -493,7 +470,7 @@ export default function AdminMeetPage() {
                             {m.title}
                           </Text>
                           <Text fontSize="12px" color="#64748B" mt="0.5">
-                            {m.scheduledFor} · {m.requireHostApproval ? "Waiting room enabled" : "Open invite"}
+                            {m.scheduledFor} · {m.requireHostApproval ? "Waiting room enabled" : "Direct entry"}
                           </Text>
                         </Box>
 
@@ -553,7 +530,8 @@ export default function AdminMeetPage() {
                         </HStack>
                       </Flex>
                     </Box>
-                  ))}
+                    )
+                  })}
                 </VStack>
               )}
             </Box>
