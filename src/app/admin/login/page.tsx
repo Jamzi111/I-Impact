@@ -15,7 +15,7 @@ import {
 } from "@chakra-ui/react"
 import Image from "next/image"
 import Link from "next/link"
-import { useRouter, useSearchParams } from "next/navigation"
+import { useSearchParams } from "next/navigation"
 import {
   LockIcon,
   MailIcon,
@@ -26,9 +26,7 @@ import {
 } from "@/components/icons"
 
 function LoginForm() {
-  const router = useRouter()
   const searchParams = useSearchParams()
-  const from = searchParams.get("from") || "/admin"
 
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
@@ -60,9 +58,13 @@ function LoginForm() {
       const target =
         explicitFrom || (data.admin?.role === "member" ? "/meet" : "/admin")
       window.location.href = target
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Login submission error:", err)
-      setErrorMessage(err.message || "An unexpected error occurred. Please try again.")
+      setErrorMessage(
+        err instanceof Error
+          ? err.message
+          : "An unexpected error occurred. Please try again."
+      )
       setLoading(false)
     }
   }
@@ -210,26 +212,15 @@ function LoginForm() {
             zIndex={10}
           >
             <HStack gap="2.5" align="center">
-              <Link href="/">
-                <Box
-                  bg="white"
-                  px="3"
-                  py="1.5"
-                  borderRadius="10px"
-                  border="1px solid #E2E8F0"
-                  display="inline-flex"
-                  alignItems="center"
-                  boxShadow="0 2px 8px rgba(0,0,0,0.05)"
-                >
-                  <Image
-                    src="/iimpact-logo2.png"
-                    alt="I-IMPACT Initiative Logo"
-                    width={110}
-                    height={30}
-                    style={{ height: "26px", width: "auto", objectFit: "contain" }}
-                    priority
-                  />
-                </Box>
+              <Link href="/" style={{ display: "inline-flex", alignItems: "center" }}>
+                <Image
+                  src="/iimpact-logo2.png"
+                  alt="I-IMPACT Initiative Logo"
+                  width={120}
+                  height={32}
+                  style={{ height: "28px", width: "auto", objectFit: "contain" }}
+                  priority
+                />
               </Link>
               <Badge
                 bg="rgba(5, 27, 100, 0.08)"
