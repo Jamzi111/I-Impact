@@ -2,8 +2,10 @@ import { NextRequest, NextResponse } from "next/server"
 import connectDB from "@/lib/mongodb"
 import Meeting from "@/models/Meeting"
 import MeetingParticipant from "@/models/MeetingParticipant"
+import MeetingRecording from "@/models/MeetingRecording"
 import { getAuthenticatedStaff, canControlMeeting } from "@/lib/meet-auth"
 import { deleteLiveKitRoom } from "@/lib/livekit"
+import { stopMeetingRecording, syncRecordingFromEgressInfo } from "@/lib/egress"
 
 export const dynamic = "force-dynamic"
 export const revalidate = 0
@@ -42,6 +44,26 @@ export async function POST(
       { $set: { status: "left", leftAt: now } }
     )
 
+    // Best-effort: stop any active recording cleanly before closing the LiveKit room
+    try {
+      const activeRecs = await MeetingRecording.find({
+        roomId,
+        status: { $in: ["starting", "recording"] },
+      })
+      await Promise.all(
+        activeRecs.map(async (rec) => {
+          try {
+            const info = await stopMeetingRecording(rec.egressId)
+            await syncRecordingFromEgressInfo(rec, info)
+          } catch {
+            // Recording failure must never block ending the meeting
+          }
+        })
+      )
+    } catch {
+      // Ignore recording cleanup errors
+    }
+
     await deleteLiveKitRoom(roomId)
 
     return NextResponse.json({
@@ -49,10 +71,10 @@ export async function POST(
       roomId,
       endedAt: now,
     })
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("[Meet End POST Error]:", error)
     return NextResponse.json(
-      { success: false, error: error?.message || "Failed to end meeting" },
+      { success: false, error: error instanceof Error ? error.message : "Failed to end meeting" },
       { status: 500 }
     )
   }
