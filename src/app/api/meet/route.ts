@@ -72,6 +72,8 @@ export async function GET(request: NextRequest) {
           status: m.status,
           accessMode: access.mode,
           requireHostApproval: access.requireHostApproval,
+          audioOnly: m.audioOnly !== false,
+          allowParticipantVideo: Boolean(m.allowParticipantVideo ?? m.audioOnly === false),
           participantCount: activeCountMap[m.roomId] || 0,
           createdAt: new Date(m.createdAt).toLocaleDateString([], {
             month: "short",
@@ -104,6 +106,8 @@ export async function GET(request: NextRequest) {
           status: m.status,
           accessMode: access.mode,
           requireHostApproval: access.requireHostApproval,
+          audioOnly: m.audioOnly !== false,
+          allowParticipantVideo: Boolean(m.allowParticipantVideo ?? m.audioOnly === false),
           participantCount: totalCountMap[m.roomId] || 0,
           createdAt: new Date(m.endedAt || m.createdAt).toLocaleDateString([], {
             month: "short",

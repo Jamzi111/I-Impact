@@ -41,6 +41,8 @@ export default function AdminMeetPage() {
   // Create / Schedule Form State
   const [title, setTitle] = useState("")
   const [mode, setMode] = useState<"instant" | "schedule">("instant")
+  const [meetingType, setMeetingType] = useState<"audio" | "video">("audio")
+  const [allowParticipantVideo, setAllowParticipantVideo] = useState(true)
   const [scheduledDate, setScheduledDate] = useState("")
   const [scheduledTime, setScheduledTime] = useState("")
   const [durationMinutes, setDurationMinutes] = useState("45")
@@ -130,6 +132,8 @@ export default function AdminMeetPage() {
         body: JSON.stringify({
           title: title.trim(),
           mode,
+          meetingType,
+          allowParticipantVideo: meetingType === "video" ? allowParticipantVideo : false,
           scheduledDate,
           scheduledTime,
           durationMinutes: Number(durationMinutes),
@@ -353,8 +357,12 @@ export default function AdminMeetPage() {
                   </VStack>
                 )}
 
-                {/* Access Control Policy */}
+                {/* Meeting Type & Access Control Policy */}
                 <AccessControlSelector
+                  meetingType={meetingType}
+                  onMeetingTypeChange={setMeetingType}
+                  allowParticipantVideo={allowParticipantVideo}
+                  onAllowParticipantVideoChange={setAllowParticipantVideo}
                   accessMode={accessMode}
                   onAccessModeChange={setAccessMode}
                   requireHostApproval={requireHostApproval}
@@ -389,7 +397,9 @@ export default function AdminMeetPage() {
                       {submitting
                         ? "Saving..."
                         : mode === "instant"
-                        ? "Launch Instant Voice Room"
+                        ? meetingType === "video"
+                          ? "Launch Instant Video Room"
+                          : "Launch Instant Voice Room"
                         : "Save Scheduled Meeting"}
                     </Text>
                   </HStack>
@@ -450,6 +460,17 @@ export default function AdminMeetPage() {
                               textTransform="uppercase"
                             >
                               {m.status === "active" ? "● Live" : "Scheduled"}
+                            </Badge>
+                            <Badge
+                              bg={m.audioOnly === false ? "#F0FDFA" : "#EFF6FF"}
+                              color={m.audioOnly === false ? "#0F766E" : "#1D4ED8"}
+                              border={`1px solid ${m.audioOnly === false ? "#99F6E4" : "#BFDBFE"}`}
+                              borderRadius="full"
+                              px="2"
+                              fontSize="10px"
+                              fontWeight="800"
+                            >
+                              {m.audioOnly === false ? "VIDEO" : "AUDIO"}
                             </Badge>
                             <Badge
                               bg={accessMeta.bg}

@@ -27,6 +27,9 @@ export async function POST(request: NextRequest) {
     const {
       title,
       mode = "instant",
+      meetingType,
+      audioOnly,
+      allowParticipantVideo,
       scheduledDate,
       scheduledTime,
       durationMinutes = 45,
@@ -36,6 +39,21 @@ export async function POST(request: NextRequest) {
       allowedEmails = [],
       roomId: requestedRoomId,
     } = body
+
+    const resolvedAudioOnly =
+      meetingType === "video"
+        ? false
+        : meetingType === "audio"
+        ? true
+        : audioOnly !== undefined
+        ? Boolean(audioOnly)
+        : true
+
+    const resolvedAllowParticipantVideo = resolvedAudioOnly
+      ? false
+      : allowParticipantVideo !== undefined
+      ? Boolean(allowParticipantVideo)
+      : true
 
     if (!title || typeof title !== "string" || !title.trim()) {
       return NextResponse.json(
@@ -102,7 +120,8 @@ export async function POST(request: NextRequest) {
       status: isInstant ? "active" : "scheduled",
       access,
       requireHostApproval: access.requireHostApproval,
-      audioOnly: true,
+      audioOnly: resolvedAudioOnly,
+      allowParticipantVideo: resolvedAllowParticipantVideo,
       maxParticipants: 2000,
       scheduledFor: scheduledForDate,
       durationMinutes: Number(durationMinutes) || 45,
@@ -137,6 +156,8 @@ export async function POST(request: NextRequest) {
           status: meeting.status,
           access: meeting.access,
           requireHostApproval: meeting.requireHostApproval,
+          audioOnly: meeting.audioOnly,
+          allowParticipantVideo: meeting.allowParticipantVideo,
           scheduledFor: meeting.scheduledFor,
           durationMinutes: meeting.durationMinutes,
         },

@@ -1,6 +1,6 @@
 "use client"
 
-import React, { useState, useEffect, useCallback } from "react"
+import React, { useState, useEffect, useCallback, useRef } from "react"
 import {
   Box,
   Flex,
@@ -16,10 +16,8 @@ import {
 import Image from "next/image"
 import Link from "next/link"
 import {
-  MicIcon,
-  MicOffIcon,
-  CrownIcon,
   HeadphonesIcon,
+  VideoIcon,
   CopyIcon,
   CheckIcon,
   CheckCircleIcon,
@@ -27,16 +25,18 @@ import {
   UsersIcon,
   UserPlusIcon,
   LockIcon,
+  MinimizeIcon,
+  RefreshCwIcon,
 } from "@/components/icons"
 import { MeetingLobby } from "./MeetingLobby"
 import { ParticipantList } from "./ParticipantList"
+import { ParticipantTile } from "./ParticipantTile"
 import { MeetingControls } from "./MeetingControls"
 import {
   ACCESS_MODE_META,
   MeetParticipant,
   MeetingAccessMode,
   WaitingGuest,
-  getInitials,
 } from "./types"
 import { useMeetLiveKit } from "@/hooks/useMeetLiveKit"
 import { ConnectionState } from "livekit-client"
@@ -61,6 +61,8 @@ export function MeetingRoom({ roomId }: MeetingRoomProps) {
   const [meetingTitle, setMeetingTitle] = useState("I-IMPACT Community Voice Room")
   const [hostName, setHostName] = useState("I-IMPACT Host")
   const [accessMode, setAccessMode] = useState<MeetingAccessMode>("everyone")
+  const [audioOnly, setAudioOnly] = useState(true)
+  const [allowParticipantVideo, setAllowParticipantVideo] = useState(false)
   const [requireHostApproval, setRequireHostApproval] = useState(false)
   const [accessDenied, setAccessDenied] = useState(false)
   const [requiresAuth, setRequiresAuth] = useState(false)
@@ -76,8 +78,15 @@ export function MeetingRoom({ roomId }: MeetingRoomProps) {
 
   // Call state
   const [isMuted, setIsMuted] = useState(false)
+  const [isCameraOn, setIsCameraOn] = useState(false)
   const [selectedMicId, setSelectedMicId] = useState<string | undefined>(undefined)
+  const [selectedCameraId, setSelectedCameraId] = useState<string | undefined>(undefined)
+  const [focusedParticipantId, setFocusedParticipantId] = useState<string | null>(null)
+  const [showDevicesModal, setShowDevicesModal] = useState(false)
+  const [availableMics, setAvailableMics] = useState<MediaDeviceInfo[]>([])
+  const [availableCameras, setAvailableCameras] = useState<MediaDeviceInfo[]>([])
   const [isPanelOpen, setIsPanelOpen] = useState(true)
+  const stageContainerRef = useRef<HTMLDivElement | null>(null)
   const [copiedInvite, setCopiedInvite] = useState(false)
   const [elapsedSeconds, setElapsedSeconds] = useState(0)
   const [startedAt, setStartedAt] = useState<Date | null>(null)
@@ -111,6 +120,12 @@ export function MeetingRoom({ roomId }: MeetingRoomProps) {
         setMeetingTitle(data.meeting.title)
         if (data.meeting.hostName) setHostName(data.meeting.hostName)
         if (data.meeting.accessMode) setAccessMode(data.meeting.accessMode)
+        if (typeof data.meeting.audioOnly === "boolean") {
+          setAudioOnly(data.meeting.audioOnly)
+        }
+        if (typeof data.meeting.allowParticipantVideo === "boolean") {
+          setAllowParticipantVideo(data.meeting.allowParticipantVideo)
+        }
         setRequireHostApproval(Boolean(data.meeting.requireHostApproval))
         setAccessDenied(Boolean(data.accessDenied))
         setRequiresAuth(Boolean(data.requiresAuth))
@@ -170,6 +185,7 @@ export function MeetingRoom({ roomId }: MeetingRoomProps) {
     const urlPid = params.get("pid")
     const urlName = params.get("name")
     const urlMuted = params.get("muted") === "1"
+    const urlCam = params.get("cam") === "1"
 
     if (urlName) setDisplayName(urlName)
     if (urlMuted) setIsMuted(true)
@@ -188,7 +204,15 @@ export function MeetingRoom({ roomId }: MeetingRoomProps) {
         return
       }
 
+      const meetingIsVideo = data.meeting.audioOnly === false
+      const userCanCam =
+        meetingIsVideo &&
+        (Boolean(data.canControlRoom) || Boolean(data.meeting.allowParticipantVideo))
+
       if (data.canControlRoom && urlHost) {
+        if (userCanCam && params.get("cam") !== "0") {
+          setIsCameraOn(true)
+        }
         if (urlPid) {
           setStage("in_call")
         } else {
@@ -213,6 +237,8 @@ export function MeetingRoom({ roomId }: MeetingRoomProps) {
             // Fall back to lobby
           }
         }
+      } else if (urlCam && userCanCam) {
+        setIsCameraOn(true)
       }
 
       if (active) setLoadingRoom(false)
@@ -235,13 +261,28 @@ export function MeetingRoom({ roomId }: MeetingRoomProps) {
     return () => clearInterval(interval)
   }, [loadingRoom, stage, waitingStatus, isHost, notFoundError, accessDenied, selfParticipantId, syncRoomState])
 
-  // LiveKit real-time voice & active speaker detection
-  const { connectionState, micError, audioBlocked, unlockAudio, speakingIds } = useMeetLiveKit({
+  const canUseCamera = !audioOnly && (isHost || allowParticipantVideo)
+
+  // LiveKit real-time audio/video & active speaker detection
+  const {
+    connectionState,
+    micError,
+    cameraError,
+    audioBlocked,
+    unlockAudio,
+    speakingIds,
+    videoTracks,
+    reconnect,
+  } = useMeetLiveKit({
     roomId,
     selfParticipantId,
     isInCall: stage === "in_call",
     isMuted,
+    isCameraOn: canUseCamera && isCameraOn,
+    audioOnly,
+    canPublishVideo: canUseCamera,
     selectedMicId,
+    selectedCameraId,
   })
 
   // Clean up participant session if tab is closed while in call or waiting
@@ -266,19 +307,46 @@ export function MeetingRoom({ roomId }: MeetingRoomProps) {
     return () => clearInterval(timer)
   }, [stage])
 
+  // Exit spotlight view on Escape or native fullscreen exit
+  useEffect(() => {
+    if (!focusedParticipantId) return
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setFocusedParticipantId(null)
+      }
+    }
+    const handleFullscreenChange = () => {
+      if (typeof document !== "undefined" && !document.fullscreenElement) {
+        setFocusedParticipantId(null)
+      }
+    }
+    window.addEventListener("keydown", handleKeyDown)
+    document.addEventListener("fullscreenchange", handleFullscreenChange)
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown)
+      document.removeEventListener("fullscreenchange", handleFullscreenChange)
+    }
+  }, [focusedParticipantId])
+
   const handleLobbyEnter = async ({
     displayName: chosenName,
     joinMuted,
+    joinWithCamera,
     selectedMicId: chosenMicId,
+    selectedCameraId: chosenCameraId,
   }: {
     roomId: string
     displayName: string
     joinMuted: boolean
+    joinWithCamera: boolean
     selectedMicId: string
+    selectedCameraId: string
   }) => {
     setJoining(true)
     setJoinError(null)
     setSelectedMicId(chosenMicId || undefined)
+    setSelectedCameraId(chosenCameraId || undefined)
+    setIsCameraOn(Boolean(canUseCamera && joinWithCamera))
     try {
       const res = await fetch(`/api/meet/${encodeURIComponent(roomId)}/join`, {
         method: "POST",
@@ -407,19 +475,62 @@ export function MeetingRoom({ roomId }: MeetingRoomProps) {
     }).catch(() => {})
   }
 
-  // Enrich participants with live WebRTC speaking activity
-  const liveParticipants = participants.map((p) => ({
-    ...p,
-    isSpeaking: !p.isMuted && (p.isSpeaking || speakingIds.has(p.id)),
-  }))
+  // Enrich participants with live WebRTC speaking activity and sort video/active speakers first
+  const liveParticipants = participants
+    .map((p) => ({
+      ...p,
+      isSpeaking: !p.isMuted && (p.isSpeaking || speakingIds.has(p.id)),
+    }))
+    .sort((a, b) => {
+      const aHasVid = videoTracks.has(a.id) ? 1 : 0
+      const bHasVid = videoTracks.has(b.id) ? 1 : 0
+      if (aHasVid !== bHasVid) return bHasVid - aHasVid
+      if (a.role !== b.role) return a.role === "host" ? -1 : 1
+      if (a.isSpeaking !== b.isSpeaking) return a.isSpeaking ? -1 : 1
+      return 0
+    })
 
   // Stage-based rendering: up to 150 participants on stage (100+ on mobile, more on desktop)
   // while keeping 1,000+ listeners smooth via the overflow counter + searchable People panel
   const stageParticipants = liveParticipants.filter(
     (p, idx) =>
-      p.role === "host" || p.id === selfParticipantId || !p.isMuted || p.isSpeaking || idx < 150
+      videoTracks.has(p.id) ||
+      p.role === "host" ||
+      p.id === selfParticipantId ||
+      !p.isMuted ||
+      p.isSpeaking ||
+      idx < 150
   )
   const overflowListenersCount = Math.max(0, liveParticipants.length - stageParticipants.length)
+  const focusedParticipant = focusedParticipantId
+    ? liveParticipants.find((p) => p.id === focusedParticipantId) || null
+    : null
+
+  const handleOpenDevices = async () => {
+    setShowDevicesModal(true)
+    if (typeof navigator === "undefined" || !navigator.mediaDevices?.enumerateDevices) return
+    try {
+      const devices = await navigator.mediaDevices.enumerateDevices()
+      setAvailableMics(devices.filter((d) => d.kind === "audioinput"))
+      setAvailableCameras(devices.filter((d) => d.kind === "videoinput"))
+    } catch {
+      // Ignored if device enumeration is blocked
+    }
+  }
+
+  const handleToggleTileFullscreen = (targetId: string) => {
+    if (focusedParticipantId === targetId) {
+      setFocusedParticipantId(null)
+      if (typeof document !== "undefined" && document.fullscreenElement) {
+        document.exitFullscreen().catch(() => {})
+      }
+      return
+    }
+    setFocusedParticipantId(targetId)
+    if (stageContainerRef.current?.requestFullscreen) {
+      stageContainerRef.current.requestFullscreen().catch(() => {})
+    }
+  }
 
   // Dynamic density scale as participant count grows
   const stageCount = stageParticipants.length
@@ -614,6 +725,8 @@ export function MeetingRoom({ roomId }: MeetingRoomProps) {
         initialRoomId={roomId}
         meetingTitle={meetingTitle}
         accessMode={accessMode}
+        audioOnly={audioOnly}
+        canUseCamera={canUseCamera}
         requireHostApproval={requireHostApproval}
         isHost={isHost}
         defaultDisplayName={displayName || staffName || ""}
@@ -732,9 +845,10 @@ export function MeetingRoom({ roomId }: MeetingRoomProps) {
     )
   }
 
-  // 3. Active Voice Meeting Room
+  // 3. Active Audio / Video Meeting Room
   return (
     <Flex
+      ref={stageContainerRef}
       direction="column"
       position="fixed"
       inset="0"
@@ -763,8 +877,8 @@ export function MeetingRoom({ roomId }: MeetingRoomProps) {
                   {meetingTitle}
                 </Heading>
                 <Badge
-                  bg="#ECFDF5"
-                  color="#047857"
+                  bg={audioOnly ? "#ECFDF5" : "#F0FDFA"}
+                  color={audioOnly ? "#047857" : "#0F766E"}
                   borderRadius="full"
                   px="2"
                   py="0.5"
@@ -773,8 +887,8 @@ export function MeetingRoom({ roomId }: MeetingRoomProps) {
                   display={{ base: "none", md: "inline-flex" }}
                 >
                   <HStack gap="1">
-                    <HeadphonesIcon size={11} />
-                    <Text>VOICE</Text>
+                    {audioOnly ? <HeadphonesIcon size={11} /> : <VideoIcon size={11} />}
+                    <Text>{audioOnly ? "VOICE" : "VIDEO"}</Text>
                   </HStack>
                 </Badge>
                 {accessMode !== "everyone" && (
@@ -845,13 +959,67 @@ export function MeetingRoom({ roomId }: MeetingRoomProps) {
         </Flex>
       </Box>
 
-      {/* Main Content Area: Voice Avatar Stage + Side Participants Panel */}
+      {/* Main Content Area: Video / Avatar Stage + Side Participants Panel */}
       <Flex flex="1" minH="0" overflow="hidden" position="relative">
-        {/* Voice-First Participant Avatar Stage */}
+        {/* Participant Stage */}
         <Box flex="1" overflowY="auto" p={density === "mini" ? { base: "2.5", sm: "4", md: "6" } : { base: "4", sm: "6", md: "8" }}>
-          <Box maxW={density === "mini" || density === "compact" ? "1280px" : "980px"} mx="auto">
-            {(audioBlocked || micError) && (
+          <Box maxW={focusedParticipant || density === "mini" || density === "compact" || !audioOnly ? "1280px" : "980px"} mx="auto">
+            {(audioBlocked ||
+              micError ||
+              cameraError ||
+              connectionState === ConnectionState.Reconnecting ||
+              connectionState === ConnectionState.Disconnected) && (
               <VStack align="stretch" gap="2" mb="4">
+                {connectionState === ConnectionState.Reconnecting && (
+                  <Flex
+                    bg="#EFF6FF"
+                    border="1px solid #BFDBFE"
+                    borderRadius="14px"
+                    px="4"
+                    py="2.5"
+                    align="center"
+                    gap="2.5"
+                  >
+                    <Spinner size="xs" color="#1D4ED8" />
+                    <Text fontSize="13px" fontWeight="700" color="#1E3A8A">
+                      Network interrupted — reconnecting to live meeting automatically...
+                    </Text>
+                  </Flex>
+                )}
+
+                {connectionState === ConnectionState.Disconnected && (
+                  <Flex
+                    bg="#FEF2F2"
+                    border="1px solid #FECACA"
+                    borderRadius="14px"
+                    px="4"
+                    py="2.5"
+                    align="center"
+                    justify="space-between"
+                    gap="3"
+                    wrap="wrap"
+                  >
+                    <Text fontSize="13px" fontWeight="700" color="#991B1B">
+                      Connection dropped. Click Reconnect to restore live audio and video.
+                    </Text>
+                    <Button
+                      size="xs"
+                      bg="#DC2626"
+                      color="white"
+                      px="3.5"
+                      h="30px"
+                      borderRadius="full"
+                      fontWeight="700"
+                      onClick={reconnect}
+                    >
+                      <HStack gap="1.5">
+                        <RefreshCwIcon size={12} />
+                        <Text>Reconnect Now</Text>
+                      </HStack>
+                    </Button>
+                  </Flex>
+                )}
+
                 {audioBlocked && (
                   <Flex
                     bg="#EFF6FF"
@@ -881,6 +1049,7 @@ export function MeetingRoom({ roomId }: MeetingRoomProps) {
                     </Button>
                   </Flex>
                 )}
+
                 {micError && (
                   <Box
                     bg="#FFFBEB"
@@ -894,173 +1063,104 @@ export function MeetingRoom({ roomId }: MeetingRoomProps) {
                     </Text>
                   </Box>
                 )}
+
+                {cameraError && (
+                  <Box
+                    bg="#FFFBEB"
+                    border="1px solid #FDE68A"
+                    borderRadius="14px"
+                    px="4"
+                    py="2.5"
+                  >
+                    <Text fontSize="12.5px" fontWeight="600" color="#92400E">
+                      {cameraError}
+                    </Text>
+                  </Box>
+                )}
               </VStack>
             )}
-            <SimpleGrid
-              columns={gridColumns}
-              gap={
-                density === "spacious"
-                  ? { base: "4", md: "6" }
-                  : density === "medium"
-                  ? { base: "3", md: "4" }
-                  : density === "compact"
-                  ? { base: "2", md: "3" }
-                  : { base: "1.5", md: "2" }
-              }
-            >
-              {stageParticipants.map((p) => {
-                const isSelf = p.id === selfParticipantId
-                const activeSpeaking = p.isSpeaking && !p.isMuted
-                const isMini = density === "mini"
-                const isCompact = density === "compact"
-                const isMedium = density === "medium"
 
-                return (
-                  <Box
-                    key={p.id}
-                    bg="#FFFFFF"
-                    borderRadius={isMini ? "14px" : isCompact ? "18px" : "24px"}
-                    p={
-                      isMini
-                        ? "2"
-                        : isCompact
-                        ? { base: "2.5", sm: "3.5" }
-                        : isMedium
-                        ? { base: "4", sm: "5" }
-                        : { base: "6", sm: "8" }
-                    }
-                    border={isMini ? "1.5px solid" : "2px solid"}
-                    borderColor={activeSpeaking ? "#149191" : "#E2E8F0"}
-                    boxShadow={
-                      activeSpeaking
-                        ? isMini
-                          ? "0 0 0 2px rgba(20, 145, 145, 0.22)"
-                          : "0 0 0 4px rgba(20, 145, 145, 0.16), 0 10px 25px rgba(15, 23, 42, 0.06)"
-                        : "0 2px 10px rgba(15, 23, 42, 0.04)"
-                    }
-                    position="relative"
-                    transition="all 0.2s ease"
-                    display="flex"
-                    flexDirection="column"
-                    alignItems="center"
-                    justifyContent="center"
-                    minH={
-                      isMini
-                        ? { base: "82px", sm: "92px" }
-                        : isCompact
-                        ? { base: "112px", sm: "128px" }
-                        : isMedium
-                        ? { base: "145px", sm: "170px" }
-                        : { base: "190px", sm: "230px" }
-                    }
-                    minW="0"
+            {/* Spotlight / Full-Screen Participant Tile */}
+            {focusedParticipant ? (
+              <VStack align="stretch" gap="4">
+                <Flex justify="space-between" align="center" wrap="wrap" gap="2">
+                  <Text fontSize="13px" fontWeight="800" color="#334155">
+                    Spotlight View · {focusedParticipant.displayName}
+                  </Text>
+                  <Button
+                    size="xs"
+                    bg="#051B64"
+                    color="white"
+                    px="3.5"
+                    h="32px"
+                    borderRadius="full"
+                    fontWeight="700"
+                    onClick={() => handleToggleTileFullscreen(focusedParticipant.id)}
                   >
-                    {/* Top-right Mic Indicator */}
-                    <Flex
-                      position="absolute"
-                      top={isMini ? "6px" : isCompact ? "10px" : "16px"}
-                      right={isMini ? "6px" : isCompact ? "10px" : "16px"}
-                      w={isMini ? "20px" : isCompact ? "26px" : "34px"}
-                      h={isMini ? "20px" : isCompact ? "26px" : "34px"}
-                      borderRadius="full"
-                      bg={p.isMuted ? "#FEF2F2" : "#ECFDF5"}
-                      color={p.isMuted ? "#DC2626" : "#059669"}
-                      align="center"
-                      justify="center"
-                    >
-                      {p.isMuted ? (
-                        <MicOffIcon size={isMini ? 11 : isCompact ? 13 : 16} />
-                      ) : (
-                        <MicIcon size={isMini ? 11 : isCompact ? 13 : 16} />
-                      )}
-                    </Flex>
-
-                    {/* Avatar Circle with Speaking Ring */}
-                    <Flex
-                      w={
-                        isMini
-                          ? { base: "32px", sm: "38px" }
-                          : isCompact
-                          ? { base: "44px", sm: "50px" }
-                          : isMedium
-                          ? { base: "56px", sm: "64px" }
-                          : { base: "76px", sm: "88px" }
-                      }
-                      h={
-                        isMini
-                          ? { base: "32px", sm: "38px" }
-                          : isCompact
-                          ? { base: "44px", sm: "50px" }
-                          : isMedium
-                          ? { base: "56px", sm: "64px" }
-                          : { base: "76px", sm: "88px" }
-                      }
-                      borderRadius="full"
-                      bg={
-                        p.role === "host"
-                          ? "linear-gradient(135deg, #051B64 0%, #0A2E9C 100%)"
-                          : "linear-gradient(135deg, #0F766E 0%, #149191 100%)"
-                      }
-                      color="#FFFFFF"
-                      align="center"
-                      justify="center"
-                      fontSize={
-                        isMini
-                          ? "11px"
-                          : isCompact
-                          ? "15px"
-                          : isMedium
-                          ? "18px"
-                          : { base: "24px", sm: "28px" }
-                      }
-                      fontWeight="900"
-                      mb={isMini ? "1.5" : isCompact ? "2" : "4"}
-                      boxShadow={
-                        activeSpeaking
-                          ? isMini
-                            ? "0 0 0 3px rgba(20, 145, 145, 0.25)"
-                            : "0 0 0 6px rgba(20, 145, 145, 0.22)"
-                          : "none"
-                      }
-                      transition="box-shadow 0.2s ease"
-                    >
-                      {getInitials(p.displayName)}
-                    </Flex>
-
-                    {/* Name & Role */}
-                    <HStack gap="1" justify="center" mb={isMini ? "0" : "1"} maxW="100%" px="1">
-                      <Text
-                        fontSize={isMini ? "10.5px" : isCompact ? "12px" : isMedium ? "14px" : "16px"}
-                        fontWeight="800"
-                        color="#0F172A"
-                        truncate
-                      >
-                        {p.displayName} {isSelf && !isMini ? "(You)" : ""}
-                      </Text>
-                      {p.role === "host" && <CrownIcon size={isMini ? 10 : 15} color="#F59E0B" />}
+                    <HStack gap="1.5">
+                      <MinimizeIcon size={13} />
+                      <Text>Exit Full Screen</Text>
                     </HStack>
+                  </Button>
+                </Flex>
 
-                    {!isMini && (
-                      <Text
-                        fontSize={isCompact ? "10.5px" : "12px"}
-                        fontWeight="700"
-                        color={p.isMuted ? "#94A3B8" : activeSpeaking ? "#0F766E" : "#64748B"}
-                        truncate
-                        maxW="100%"
-                      >
-                        {p.isMuted
-                          ? "Muted"
-                          : activeSpeaking
-                          ? "Speaking..."
-                          : p.role === "host"
-                          ? "Host"
-                          : "Connected"}
-                      </Text>
-                    )}
-                  </Box>
-                )
-              })}
-            </SimpleGrid>
+                <ParticipantTile
+                  participant={focusedParticipant}
+                  isSelf={focusedParticipant.id === selfParticipantId}
+                  isVideoMeeting={!audioOnly}
+                  videoTrack={videoTracks.get(focusedParticipant.id)}
+                  density="spacious"
+                  isFullscreen
+                  onToggleFullscreen={() => handleToggleTileFullscreen(focusedParticipant.id)}
+                />
+
+                {stageParticipants.length > 1 && (
+                  <SimpleGrid columns={{ base: 2, sm: 4, md: 6 }} gap="2.5">
+                    {stageParticipants
+                      .filter((p) => p.id !== focusedParticipant.id)
+                      .slice(0, 12)
+                      .map((p) => (
+                        <ParticipantTile
+                          key={p.id}
+                          participant={p}
+                          isSelf={p.id === selfParticipantId}
+                          isVideoMeeting={!audioOnly}
+                          videoTrack={videoTracks.get(p.id)}
+                          density="compact"
+                          onToggleFullscreen={() => handleToggleTileFullscreen(p.id)}
+                        />
+                      ))}
+                  </SimpleGrid>
+                )}
+              </VStack>
+            ) : (
+              <SimpleGrid
+                columns={gridColumns}
+                gap={
+                  density === "spacious"
+                    ? { base: "4", md: "6" }
+                    : density === "medium"
+                    ? { base: "3", md: "4" }
+                    : density === "compact"
+                    ? { base: "2", md: "3" }
+                    : { base: "1.5", md: "2" }
+                }
+              >
+                {stageParticipants.map((p) => (
+                  <ParticipantTile
+                    key={p.id}
+                    participant={p}
+                    isSelf={p.id === selfParticipantId}
+                    isVideoMeeting={!audioOnly}
+                    videoTrack={videoTracks.get(p.id)}
+                    density={density}
+                    onToggleFullscreen={
+                      !audioOnly ? () => handleToggleTileFullscreen(p.id) : undefined
+                    }
+                  />
+                ))}
+              </SimpleGrid>
+            )}
 
             {overflowListenersCount > 0 && (
               <Box
@@ -1100,12 +1200,16 @@ export function MeetingRoom({ roomId }: MeetingRoomProps) {
       {/* Bottom Sticky Control Bar */}
       <MeetingControls
         isMuted={isMuted}
+        canUseCamera={canUseCamera}
+        isCameraOn={isCameraOn}
         isHost={isHost}
         participantCount={participants.length}
         waitingCount={waitingGuests.length}
         isPanelOpen={isPanelOpen}
         copiedInvite={copiedInvite}
         onToggleMute={handleToggleSelfMute}
+        onToggleCamera={() => setIsCameraOn((prev) => !prev)}
+        onOpenDevices={handleOpenDevices}
         onTogglePanel={() => setIsPanelOpen((o) => !o)}
         onCopyInvite={handleCopyInvite}
         onLeaveOrEndClick={() => {
@@ -1116,6 +1220,109 @@ export function MeetingRoom({ roomId }: MeetingRoomProps) {
           }
         }}
       />
+
+      {/* Audio & Camera Device Selector Modal */}
+      {showDevicesModal && (
+        <Flex
+          position="fixed"
+          inset="0"
+          bg="rgba(15, 23, 42, 0.55)"
+          backdropFilter="blur(4px)"
+          zIndex={60}
+          align="center"
+          justify="center"
+          p="4"
+        >
+          <Box
+            bg="#FFFFFF"
+            borderRadius="20px"
+            p="6"
+            maxW="420px"
+            w="100%"
+            boxShadow="0 20px 40px rgba(15, 23, 42, 0.2)"
+          >
+            <Heading as="h3" fontSize="18px" fontWeight="800" color="#0F172A" mb="1">
+              Audio &amp; Camera Settings
+            </Heading>
+            <Text fontSize="13px" color="#64748B" mb="4">
+              Switch your active microphone or camera without leaving the meeting.
+            </Text>
+
+            <VStack align="stretch" gap="4" mb="5">
+              <Box>
+                <Text as="label" fontSize="12.5px" fontWeight="700" color="#334155" mb="1.5" display="block">
+                  Microphone
+                </Text>
+                <select
+                  value={selectedMicId || ""}
+                  onChange={(e) => setSelectedMicId(e.target.value || undefined)}
+                  style={{
+                    width: "100%",
+                    height: "42px",
+                    padding: "0 12px",
+                    fontSize: "13px",
+                    fontWeight: 600,
+                    color: "#0F172A",
+                    backgroundColor: "#FFFFFF",
+                    border: "1px solid #CBD5E1",
+                    borderRadius: "10px",
+                  }}
+                >
+                  <option value="">System Default Microphone</option>
+                  {availableMics.map((device, i) => (
+                    <option key={device.deviceId || i} value={device.deviceId}>
+                      {device.label || `Microphone ${i + 1}`}
+                    </option>
+                  ))}
+                </select>
+              </Box>
+
+              {canUseCamera && (
+                <Box>
+                  <Text as="label" fontSize="12.5px" fontWeight="700" color="#334155" mb="1.5" display="block">
+                    Camera
+                  </Text>
+                  <select
+                    value={selectedCameraId || ""}
+                    onChange={(e) => setSelectedCameraId(e.target.value || undefined)}
+                    style={{
+                      width: "100%",
+                      height: "42px",
+                      padding: "0 12px",
+                      fontSize: "13px",
+                      fontWeight: 600,
+                      color: "#0F172A",
+                      backgroundColor: "#FFFFFF",
+                      border: "1px solid #CBD5E1",
+                      borderRadius: "10px",
+                    }}
+                  >
+                    <option value="">System Default Camera</option>
+                    {availableCameras.map((device, i) => (
+                      <option key={device.deviceId || i} value={device.deviceId}>
+                        {device.label || `Camera ${i + 1}`}
+                      </option>
+                    ))}
+                  </select>
+                </Box>
+              )}
+            </VStack>
+
+            <Button
+              w="100%"
+              h="42px"
+              bg="#051B64"
+              color="white"
+              borderRadius="12px"
+              fontWeight="700"
+              onClick={() => setShowDevicesModal(false)}
+              _hover={{ bg: "#0A257F" }}
+            >
+              Done
+            </Button>
+          </Box>
+        </Flex>
+      )}
 
       {/* Host Leave vs End Meeting Confirmation Modal */}
       {showHostLeaveModal && (

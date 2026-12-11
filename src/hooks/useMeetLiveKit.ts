@@ -5,19 +5,30 @@ import {
   Room,
   RoomEvent,
   Track,
+  TrackPublication,
   ConnectionState,
   Participant,
   RemoteTrack,
   RemoteTrackPublication,
   RemoteParticipant,
+  LocalTrackPublication,
+  VideoPresets,
+  type VideoTrack,
 } from "livekit-client"
+
+const EMPTY_SPEAKERS = new Set<string>()
+const EMPTY_VIDEO_TRACKS = new Map<string, VideoTrack>()
 
 interface UseMeetLiveKitOptions {
   roomId: string
   selfParticipantId: string | null
   isInCall: boolean
   isMuted: boolean
+  isCameraOn?: boolean
+  audioOnly?: boolean
+  canPublishVideo?: boolean
   selectedMicId?: string
+  selectedCameraId?: string
 }
 
 export function useMeetLiveKit({
@@ -25,19 +36,40 @@ export function useMeetLiveKit({
   selfParticipantId,
   isInCall,
   isMuted,
+  isCameraOn = false,
+  audioOnly = true,
+  canPublishVideo = false,
   selectedMicId,
+  selectedCameraId,
 }: UseMeetLiveKitOptions) {
   const [connectionState, setConnectionState] = useState<ConnectionState>(
     ConnectionState.Disconnected
   )
   const [micError, setMicError] = useState<string | null>(null)
+  const [cameraError, setCameraError] = useState<string | null>(null)
   const [audioBlocked, setAudioBlocked] = useState(false)
   const [speakingIds, setSpeakingIds] = useState<Set<string>>(() => new Set())
+  const [videoTracks, setVideoTracks] = useState<Map<string, VideoTrack>>(() => new Map())
+  const [reconnectNonce, setReconnectNonce] = useState(0)
 
   const roomRef = useRef<Room | null>(null)
   const audioElsRef = useRef<Map<string, HTMLAudioElement>>(new Map())
+
   const isMutedRef = useRef(isMuted)
-  isMutedRef.current = isMuted
+  const isCameraOnRef = useRef(isCameraOn)
+  const audioOnlyRef = useRef(audioOnly)
+  const canPublishVideoRef = useRef(canPublishVideo)
+  const selectedMicIdRef = useRef(selectedMicId)
+  const selectedCameraIdRef = useRef(selectedCameraId)
+
+  useEffect(() => {
+    isMutedRef.current = isMuted
+    isCameraOnRef.current = isCameraOn
+    audioOnlyRef.current = audioOnly
+    canPublishVideoRef.current = canPublishVideo
+    selectedMicIdRef.current = selectedMicId
+    selectedCameraIdRef.current = selectedCameraId
+  }, [isMuted, isCameraOn, audioOnly, canPublishVideo, selectedMicId, selectedCameraId])
 
   const detachAllAudio = useCallback(() => {
     audioElsRef.current.forEach((el) => {
@@ -63,12 +95,32 @@ export function useMeetLiveKit({
     })
   }, [])
 
+  const reconnect = useCallback(() => {
+    setReconnectNonce((n) => n + 1)
+  }, [])
+
+  const switchAudioDevice = useCallback(async (deviceId: string) => {
+    const room = roomRef.current
+    if (!room || room.state !== ConnectionState.Connected || !deviceId) return
+    try {
+      await room.switchActiveDevice("audioinput", deviceId)
+    } catch {
+      // Fallback: ignored if device switch is unsupported
+    }
+  }, [])
+
+  const switchVideoDevice = useCallback(async (deviceId: string) => {
+    const room = roomRef.current
+    if (!room || room.state !== ConnectionState.Connected || !deviceId) return
+    try {
+      await room.switchActiveDevice("videoinput", deviceId)
+    } catch {
+      // Fallback: ignored if device switch is unsupported
+    }
+  }, [])
+
   useEffect(() => {
     if (!isInCall || !selfParticipantId) {
-      setConnectionState(ConnectionState.Disconnected)
-      setSpeakingIds(new Set())
-      setMicError(null)
-      setAudioBlocked(false)
       return
     }
 
@@ -80,49 +132,116 @@ export function useMeetLiveKit({
         echoCancellation: true,
         noiseSuppression: true,
         autoGainControl: true,
-        ...(selectedMicId ? { deviceId: selectedMicId } : {}),
+        ...(selectedMicIdRef.current ? { deviceId: selectedMicIdRef.current } : {}),
+      },
+      videoCaptureDefaults: {
+        resolution: VideoPresets.h720.resolution,
+        ...(selectedCameraIdRef.current ? { deviceId: selectedCameraIdRef.current } : {}),
       },
     })
     roomRef.current = room
 
+    const setParticipantVideo = (identity: string, track: VideoTrack | null) => {
+      if (cancelled) return
+      setVideoTracks((prev) => {
+        const next = new Map(prev)
+        if (track) {
+          next.set(identity, track)
+        } else {
+          next.delete(identity)
+        }
+        return next
+      })
+    }
+
+    const syncLocalVideoTrack = () => {
+      if (cancelled) return
+      const camPub = room.localParticipant.getTrackPublication(Track.Source.Camera)
+      if (camPub?.track && !camPub.isMuted) {
+        setParticipantVideo(selfParticipantId, camPub.track as VideoTrack)
+      } else {
+        setParticipantVideo(selfParticipantId, null)
+      }
+    }
+
     const handleTrackSubscribed = (
       track: RemoteTrack,
       publication: RemoteTrackPublication,
-      _participant: RemoteParticipant
+      participant: RemoteParticipant
     ) => {
-      if (track.kind !== Track.Kind.Audio) return
-      const key = publication.trackSid
-      const existing = audioElsRef.current.get(key)
-      if (existing) {
-        existing.remove()
+      if (track.kind === Track.Kind.Audio) {
+        const key = publication.trackSid
+        const existing = audioElsRef.current.get(key)
+        if (existing) {
+          existing.remove()
+        }
+
+        const el = track.attach() as HTMLAudioElement
+        el.autoplay = true
+        el.setAttribute("playsinline", "true")
+        el.style.display = "none"
+        document.body.appendChild(el)
+        audioElsRef.current.set(key, el)
+
+        el.play().catch(() => {
+          if (!cancelled) setAudioBlocked(true)
+        })
+        return
       }
 
-      const el = track.attach() as HTMLAudioElement
-      el.autoplay = true
-      el.setAttribute("playsinline", "true")
-      el.style.display = "none"
-      document.body.appendChild(el)
-      audioElsRef.current.set(key, el)
-
-      el.play().catch(() => {
-        if (!cancelled) setAudioBlocked(true)
-      })
+      if (track.kind === Track.Kind.Video && !publication.isMuted) {
+        setParticipantVideo(participant.identity, track as VideoTrack)
+      }
     }
 
     const handleTrackUnsubscribed = (
       track: RemoteTrack,
-      publication: RemoteTrackPublication
+      publication: RemoteTrackPublication,
+      participant: RemoteParticipant
     ) => {
-      if (track.kind !== Track.Kind.Audio) return
-      track.detach()
-      const key = publication.trackSid
-      const el = audioElsRef.current.get(key)
-      if (el) {
-        el.pause()
-        el.srcObject = null
-        el.remove()
-        audioElsRef.current.delete(key)
+      if (track.kind === Track.Kind.Audio) {
+        track.detach()
+        const key = publication.trackSid
+        const el = audioElsRef.current.get(key)
+        if (el) {
+          el.pause()
+          el.srcObject = null
+          el.remove()
+          audioElsRef.current.delete(key)
+        }
+        return
       }
+
+      if (track.kind === Track.Kind.Video) {
+        track.detach()
+        setParticipantVideo(participant.identity, null)
+      }
+    }
+
+    const handleTrackMuted = (publication: TrackPublication, participant: Participant) => {
+      if (publication.kind !== Track.Kind.Video) return
+      setParticipantVideo(participant.identity, null)
+    }
+
+    const handleTrackUnmuted = (publication: TrackPublication, participant: Participant) => {
+      if (publication.kind !== Track.Kind.Video || !publication.track) return
+      setParticipantVideo(participant.identity, publication.track as VideoTrack)
+    }
+
+    const handleLocalTrackPublished = (publication: LocalTrackPublication) => {
+      if (publication.kind === Track.Kind.Video) {
+        syncLocalVideoTrack()
+      }
+    }
+
+    const handleLocalTrackUnpublished = (publication: LocalTrackPublication) => {
+      if (publication.kind === Track.Kind.Video) {
+        setParticipantVideo(selfParticipantId, null)
+      }
+    }
+
+    const handleParticipantDisconnected = (participant: RemoteParticipant) => {
+      setParticipantVideo(participant.identity, null)
     }
 
     const handleActiveSpeakersChanged = (speakers: Participant[]) => {
@@ -143,6 +262,11 @@ export function useMeetLiveKit({
     room
       .on(RoomEvent.TrackSubscribed, handleTrackSubscribed)
       .on(RoomEvent.TrackUnsubscribed, handleTrackUnsubscribed)
+      .on(RoomEvent.TrackMuted, handleTrackMuted)
+      .on(RoomEvent.TrackUnmuted, handleTrackUnmuted)
+      .on(RoomEvent.LocalTrackPublished, handleLocalTrackPublished)
+      .on(RoomEvent.LocalTrackUnpublished, handleLocalTrackUnpublished)
+      .on(RoomEvent.ParticipantDisconnected, handleParticipantDisconnected)
       .on(RoomEvent.ActiveSpeakersChanged, handleActiveSpeakersChanged)
       .on(RoomEvent.ConnectionStateChanged, handleConnectionStateChanged)
       .on(RoomEvent.AudioPlaybackStatusChanged, handleAudioPlaybackStatusChanged)
@@ -162,7 +286,7 @@ export function useMeetLiveKit({
         if (cancelled) return
 
         if (!res.ok || !data.success || !data.token || !data.url) {
-          throw new Error(data.error || "Unable to authorize voice connection.")
+          throw new Error(data.error || "Unable to authorize live connection.")
         }
 
         await room.connect(data.url, data.token)
@@ -183,13 +307,30 @@ export function useMeetLiveKit({
             }
           }
         }
+
+        if (!audioOnlyRef.current && canPublishVideoRef.current && isCameraOnRef.current) {
+          try {
+            await room.localParticipant.setCameraEnabled(
+              true,
+              selectedCameraIdRef.current ? { deviceId: selectedCameraIdRef.current } : undefined
+            )
+            if (!cancelled) {
+              setCameraError(null)
+              syncLocalVideoTrack()
+            }
+          } catch {
+            if (!cancelled) {
+              setCameraError("Camera access denied or unavailable — staying on audio.")
+            }
+          }
+        }
       } catch (err: unknown) {
         if (!cancelled) {
           setConnectionState(ConnectionState.Disconnected)
           setMicError(
             err instanceof Error
               ? err.message
-              : "Could not connect to live voice server."
+              : "Could not connect to live meeting server."
           )
         }
       }
@@ -203,8 +344,9 @@ export function useMeetLiveKit({
       room.disconnect().catch(() => {})
       roomRef.current = null
       detachAllAudio()
+      setVideoTracks(new Map())
     }
-  }, [isInCall, roomId, selfParticipantId, selectedMicId, detachAllAudio])
+  }, [isInCall, roomId, selfParticipantId, reconnectNonce, detachAllAudio])
 
   // Sync mute state whenever toggled locally or enforced by host
   useEffect(() => {
@@ -223,11 +365,61 @@ export function useMeetLiveKit({
       })
   }, [isMuted, connectionState])
 
+  // Sync camera state whenever toggled locally
+  useEffect(() => {
+    const room = roomRef.current
+    if (!room || room.state !== ConnectionState.Connected || !selfParticipantId) return
+
+    const shouldEnable = !audioOnly && canPublishVideo && isCameraOn
+
+    room.localParticipant
+      .setCameraEnabled(
+        shouldEnable,
+        shouldEnable && selectedCameraId ? { deviceId: selectedCameraId } : undefined
+      )
+      .then(() => {
+        if (shouldEnable) setCameraError(null)
+        const camPub = room.localParticipant.getTrackPublication(Track.Source.Camera)
+        setVideoTracks((prev) => {
+          const next = new Map(prev)
+          if (shouldEnable && camPub?.track && !camPub.isMuted) {
+            next.set(selfParticipantId, camPub.track as VideoTrack)
+          } else {
+            next.delete(selfParticipantId)
+          }
+          return next
+        })
+      })
+      .catch(() => {
+        if (shouldEnable) {
+          setCameraError("Camera permission denied or unavailable — continuing with voice.")
+        }
+      })
+  }, [isCameraOn, audioOnly, canPublishVideo, selectedCameraId, connectionState, selfParticipantId])
+
+  // Switch active audio / video input devices smoothly while connected
+  useEffect(() => {
+    if (selectedMicId) {
+      switchAudioDevice(selectedMicId)
+    }
+  }, [selectedMicId, switchAudioDevice])
+
+  useEffect(() => {
+    if (selectedCameraId && isCameraOn && !audioOnly && canPublishVideo) {
+      switchVideoDevice(selectedCameraId)
+    }
+  }, [selectedCameraId, isCameraOn, audioOnly, canPublishVideo, switchVideoDevice])
+
+  const active = Boolean(isInCall && selfParticipantId)
+
   return {
-    connectionState,
-    micError,
-    audioBlocked,
+    connectionState: active ? connectionState : ConnectionState.Disconnected,
+    micError: active ? micError : null,
+    cameraError: active ? cameraError : null,
+    audioBlocked: active ? audioBlocked : false,
     unlockAudio,
-    speakingIds,
+    speakingIds: active ? speakingIds : EMPTY_SPEAKERS,
+    videoTracks: active ? videoTracks : EMPTY_VIDEO_TRACKS,
+    reconnect,
   }
 }

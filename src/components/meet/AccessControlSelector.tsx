@@ -17,6 +17,8 @@ import {
   ShieldCheckIcon,
   CheckIcon,
   CloseIcon,
+  MicIcon,
+  VideoIcon,
 } from "@/components/icons"
 import { ACCESS_MODE_META, MeetingAccessMode } from "./types"
 
@@ -30,6 +32,10 @@ interface RosterPerson {
 }
 
 interface AccessControlSelectorProps {
+  meetingType?: "audio" | "video"
+  onMeetingTypeChange?: (type: "audio" | "video") => void
+  allowParticipantVideo?: boolean
+  onAllowParticipantVideoChange?: (val: boolean) => void
   accessMode: MeetingAccessMode
   onAccessModeChange: (mode: MeetingAccessMode) => void
   requireHostApproval: boolean
@@ -48,6 +54,10 @@ const ACCESS_MODES: MeetingAccessMode[] = [
 ]
 
 export function AccessControlSelector({
+  meetingType = "audio",
+  onMeetingTypeChange,
+  allowParticipantVideo = true,
+  onAllowParticipantVideoChange,
   accessMode,
   onAccessModeChange,
   requireHostApproval,
@@ -115,6 +125,138 @@ export function AccessControlSelector({
 
   return (
     <VStack align="stretch" gap="3.5">
+      {/* 0. Meeting Type: Audio (Voice Only) vs Video (Camera Enabled) */}
+      {onMeetingTypeChange && (
+        <Box>
+          <Text fontSize="12.5px" fontWeight="700" color="#334155" mb="1.5" display="block">
+            Meeting Type
+          </Text>
+          <Flex gap="2.5">
+            <Button
+              type="button"
+              flex="1"
+              h="46px"
+              borderRadius="11px"
+              bg={meetingType === "audio" ? "#051B64" : "#F8FAFC"}
+              color={meetingType === "audio" ? "#FFFFFF" : "#334155"}
+              border="1.5px solid"
+              borderColor={meetingType === "audio" ? "#051B64" : "#E2E8F0"}
+              fontSize="13px"
+              fontWeight="700"
+              onClick={() => onMeetingTypeChange("audio")}
+              _hover={{ bg: meetingType === "audio" ? "#0A257F" : "#F1F5F9" }}
+            >
+              <HStack gap="2">
+                <MicIcon size={15} />
+                <Box textAlign="left" lineHeight="1.2">
+                  <Text fontSize="12.5px" fontWeight="800">
+                    Audio
+                  </Text>
+                  <Text fontSize="10px" opacity={0.85} fontWeight="600">
+                    Voice only
+                  </Text>
+                </Box>
+              </HStack>
+            </Button>
+
+            <Button
+              type="button"
+              flex="1"
+              h="46px"
+              borderRadius="11px"
+              bg={meetingType === "video" ? "#0F766E" : "#F8FAFC"}
+              color={meetingType === "video" ? "#FFFFFF" : "#334155"}
+              border="1.5px solid"
+              borderColor={meetingType === "video" ? "#0F766E" : "#E2E8F0"}
+              fontSize="13px"
+              fontWeight="700"
+              onClick={() => onMeetingTypeChange("video")}
+              _hover={{ bg: meetingType === "video" ? "#115E59" : "#F1F5F9" }}
+            >
+              <HStack gap="2">
+                <VideoIcon size={15} />
+                <Box textAlign="left" lineHeight="1.2">
+                  <Text fontSize="12.5px" fontWeight="800">
+                    Video
+                  </Text>
+                  <Text fontSize="10px" opacity={0.85} fontWeight="600">
+                    Camera enabled
+                  </Text>
+                </Box>
+              </HStack>
+            </Button>
+          </Flex>
+
+          {meetingType === "video" && onAllowParticipantVideoChange && (
+            <Flex
+              mt="2.5"
+              justify="space-between"
+              align="center"
+              gap="3"
+              p="3"
+              borderRadius="10px"
+              border="1px solid"
+              borderColor={allowParticipantVideo ? "#99F6E4" : "#E2E8F0"}
+              bg={allowParticipantVideo ? "#F0FDFA" : "#F8FAFC"}
+            >
+              <Box minW="0">
+                <Text fontSize="12px" fontWeight="800" color="#0F172A">
+                  Allow Participants to Turn On Camera
+                </Text>
+                <Text fontSize="11px" color="#475569">
+                  {allowParticipantVideo
+                    ? "Both host and participants can share camera video."
+                    : "Only the host can turn on camera; attendees join with audio."}
+                </Text>
+              </Box>
+              <HStack gap="2" flexShrink={0}>
+                <Text
+                  fontSize="11px"
+                  fontWeight="800"
+                  color={allowParticipantVideo ? "#0F766E" : "#64748B"}
+                  minW="24px"
+                  textAlign="right"
+                >
+                  {allowParticipantVideo ? "ON" : "OFF"}
+                </Text>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={allowParticipantVideo}
+                  aria-label="Allow participants to turn on camera"
+                  onClick={() => onAllowParticipantVideoChange(!allowParticipantVideo)}
+                  style={{
+                    position: "relative",
+                    width: "44px",
+                    height: "24px",
+                    borderRadius: "9999px",
+                    border: "none",
+                    padding: "2px",
+                    cursor: "pointer",
+                    backgroundColor: allowParticipantVideo ? "#0F766E" : "#CBD5E1",
+                    transition: "background-color 0.2s ease",
+                    display: "inline-flex",
+                    alignItems: "center",
+                  }}
+                >
+                  <span
+                    style={{
+                      width: "20px",
+                      height: "20px",
+                      borderRadius: "9999px",
+                      backgroundColor: "#FFFFFF",
+                      boxShadow: "0 1px 3px rgba(15, 23, 42, 0.25)",
+                      transform: allowParticipantVideo ? "translateX(20px)" : "translateX(0px)",
+                      transition: "transform 0.2s ease",
+                    }}
+                  />
+                </button>
+              </HStack>
+            </Flex>
+          )}
+        </Box>
+      )}
+
       {/* 1. Who can attend this meeting? (Dropdown) */}
       <Box>
         <Text as="label" fontSize="12.5px" fontWeight="700" color="#334155" mb="1.5" display="block">

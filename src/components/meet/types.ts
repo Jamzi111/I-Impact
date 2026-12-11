@@ -24,6 +24,8 @@ export interface MeetRoomSummary {
   status: "active" | "scheduled" | "ended"
   accessMode?: MeetingAccessMode
   requireHostApproval: boolean
+  audioOnly?: boolean
+  allowParticipantVideo?: boolean
   participantCount: number
   createdAt: string
   scheduledFor?: string

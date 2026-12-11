@@ -43,6 +43,8 @@ export function CreateMeeting() {
   const [checkingAuth, setCheckingAuth] = useState(true)
 
   const [title, setTitle] = useState("")
+  const [meetingType, setMeetingType] = useState<"audio" | "video">("audio")
+  const [allowParticipantVideo, setAllowParticipantVideo] = useState(true)
   const [accessMode, setAccessMode] = useState<MeetingAccessMode>("everyone")
   const [requireHostApproval, setRequireHostApproval] = useState(false)
   const [selectedUserIds, setSelectedUserIds] = useState<string[]>([])
@@ -108,6 +110,8 @@ export function CreateMeeting() {
         body: JSON.stringify({
           title: title.trim(),
           mode: "instant",
+          meetingType,
+          allowParticipantVideo: meetingType === "video" ? allowParticipantVideo : false,
           accessMode,
           requireHostApproval,
           allowedUserIds: selectedUserIds,
@@ -208,7 +212,7 @@ export function CreateMeeting() {
                   HOST: {staffName}
                 </Badge>
                 <Badge bg="#EFF6FF" color="#1D4ED8" px="2.5" py="0.5" borderRadius="full" fontSize="11px" fontWeight="800">
-                  VOICE ONLY
+                  {meetingType === "video" ? "VIDEO + AUDIO" : "VOICE ONLY"}
                 </Badge>
               </HStack>
               <Heading as="h1" fontSize={{ base: "22px", sm: "26px" }} fontWeight="900" color="#0F172A">
@@ -291,8 +295,12 @@ export function CreateMeeting() {
                   </Flex>
                 </Box>
 
-                {/* Access Control Policy */}
+                {/* Meeting Type & Access Control Policy */}
                 <AccessControlSelector
+                  meetingType={meetingType}
+                  onMeetingTypeChange={setMeetingType}
+                  allowParticipantVideo={allowParticipantVideo}
+                  onAllowParticipantVideoChange={setAllowParticipantVideo}
                   accessMode={accessMode}
                   onAccessModeChange={setAccessMode}
                   requireHostApproval={requireHostApproval}

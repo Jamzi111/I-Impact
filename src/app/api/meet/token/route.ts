@@ -30,7 +30,7 @@ export async function POST(request: NextRequest) {
     await connectDB()
 
     const meeting = await Meeting.findOne({ roomId })
-      .select("status hostId access requireHostApproval")
+      .select("status hostId access requireHostApproval audioOnly allowParticipantVideo")
       .lean()
     if (!meeting) {
       return NextResponse.json(
@@ -87,6 +87,8 @@ export async function POST(request: NextRequest) {
       participantId: participant.participantId,
       displayName: participant.displayName,
       role: participant.role,
+      audioOnly: meeting.audioOnly !== false,
+      allowParticipantVideo: Boolean(meeting.allowParticipantVideo ?? meeting.audioOnly === false),
     })
 
     return NextResponse.json({

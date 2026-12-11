@@ -379,6 +379,18 @@ export function MeetDashboard() {
                           <Box minW="0">
                             <HStack gap="2" mb="1.5" wrap="wrap">
                               <Badge
+                                bg={live.audioOnly === false ? "#F0FDFA" : "#EFF6FF"}
+                                color={live.audioOnly === false ? "#0F766E" : "#1D4ED8"}
+                                border={`1px solid ${live.audioOnly === false ? "#99F6E4" : "#BFDBFE"}`}
+                                px="2"
+                                py="0.5"
+                                borderRadius="full"
+                                fontSize="10px"
+                                fontWeight="800"
+                              >
+                                {live.audioOnly === false ? "Video Call" : "Voice Call"}
+                              </Badge>
+                              <Badge
                                 bg={accessMeta.bg}
                                 color={accessMeta.color}
                                 border={`1px solid ${accessMeta.border}`}
@@ -657,6 +669,21 @@ function MeetingCard({ meeting }: { meeting: MeetRoomSummary }) {
             >
               {isLive ? "● Live Now" : isEnded ? "Completed" : "Scheduled"}
             </Badge>
+
+            {meeting.audioOnly === false && (
+              <Badge
+                bg="#F0FDFA"
+                color="#0F766E"
+                border="1px solid #99F6E4"
+                px="2"
+                py="0.5"
+                borderRadius="full"
+                fontSize="10px"
+                fontWeight="800"
+              >
+                Video
+              </Badge>
+            )}
 
             {meeting.accessMode && meeting.accessMode !== "everyone" && (
               <Badge

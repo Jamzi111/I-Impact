@@ -1,4 +1,4 @@
-import { AccessToken, RoomServiceClient, TrackType } from "livekit-server-sdk"
+import { AccessToken, RoomServiceClient, TrackType, TrackSource } from "livekit-server-sdk"
 
 export function getLiveKitConfig() {
   const url = process.env.LIVEKIT_URL?.trim()
@@ -21,16 +21,22 @@ export async function createLiveKitToken({
   participantId,
   displayName,
   role,
+  audioOnly = true,
+  allowParticipantVideo = true,
 }: {
   roomId: string
   participantId: string
   displayName: string
   role: "host" | "guest"
+  audioOnly?: boolean
+  allowParticipantVideo?: boolean
 }): Promise<{ token: string; url: string }> {
   const config = getLiveKitConfig()
   if (!config) {
     throw new Error("LiveKit credentials are not configured on the server.")
   }
+
+  const canPublishCamera = !audioOnly && (role === "host" || allowParticipantVideo)
 
   // Use opaque participantId as LiveKit identity (avoid PII in infrastructure logs)
   const at = new AccessToken(config.apiKey, config.apiSecret, {
@@ -45,6 +51,9 @@ export async function createLiveKitToken({
     canPublish: true,
     canSubscribe: true,
     canPublishData: true,
+    canPublishSources: canPublishCamera
+      ? [TrackSource.MICROPHONE, TrackSource.CAMERA]
+      : [TrackSource.MICROPHONE],
     roomAdmin: role === "host",
   })
 

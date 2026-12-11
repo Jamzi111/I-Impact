@@ -24,6 +24,7 @@ export interface IMeeting extends Document {
   access: IMeetingAccess
   requireHostApproval: boolean
   audioOnly: boolean
+  allowParticipantVideo: boolean
   maxParticipants: number
   scheduledFor?: Date | null
   durationMinutes: number
@@ -121,6 +122,10 @@ const MeetingSchema = new Schema<IMeeting>(
       default: false,
     },
     audioOnly: {
+      type: Boolean,
+      default: true,
+    },
+    allowParticipantVideo: {
       type: Boolean,
       default: true,
     },
