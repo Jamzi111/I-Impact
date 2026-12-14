@@ -87,6 +87,10 @@ export function MeetingRoom({ roomId }: MeetingRoomProps) {
   const [availableCameras, setAvailableCameras] = useState<MediaDeviceInfo[]>([])
   const [isPanelOpen, setIsPanelOpen] = useState(true)
   const stageContainerRef = useRef<HTMLDivElement | null>(null)
+  const [isRecording, setIsRecording] = useState(false)
+  const [recordingConfigured, setRecordingConfigured] = useState(false)
+  const [recordingBusy, setRecordingBusy] = useState(false)
+  const [recordingNotice, setRecordingNotice] = useState<string | null>(null)
   const [copiedInvite, setCopiedInvite] = useState(false)
   const [elapsedSeconds, setElapsedSeconds] = useState(0)
   const [startedAt, setStartedAt] = useState<Date | null>(null)
@@ -131,6 +135,8 @@ export function MeetingRoom({ roomId }: MeetingRoomProps) {
         setRequiresAuth(Boolean(data.requiresAuth))
         setAccessDeniedReason(data.accessDeniedReason || null)
         setIsHost(Boolean(data.canControlRoom))
+        setIsRecording(Boolean(data.isRecording))
+        setRecordingConfigured(Boolean(data.recordingConfigured))
         if (data.staffName) setStaffName(data.staffName)
         if (data.staffEmail) setStaffEmail(data.staffEmail)
         setParticipants(data.participants || [])
@@ -552,6 +558,34 @@ export function MeetingRoom({ roomId }: MeetingRoomProps) {
       ? { base: 3, sm: 4, md: 5, lg: 6 }
       : { base: 4, sm: 6, md: 8, lg: 10, xl: 12 }
 
+  const handleToggleRecording = async () => {
+    if (!isHost || recordingBusy) return
+    setRecordingBusy(true)
+    setRecordingNotice(null)
+    const nextAction = isRecording ? "stop" : "start"
+    try {
+      const res = await fetch(`/api/meet/${encodeURIComponent(roomId)}/recording`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: nextAction }),
+      })
+      const data = await res.json()
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || "Unable to update recording state.")
+      }
+      setIsRecording(nextAction === "start")
+      await syncRoomState(selfParticipantId)
+    } catch (err: unknown) {
+      setRecordingNotice(
+        err instanceof Error
+          ? err.message
+          : "Recording service failed, but your live meeting remains active."
+      )
+    } finally {
+      setRecordingBusy(false)
+    }
+  }
+
   const handleFinishCall = async (endForAll: boolean) => {
     setShowHostLeaveModal(false)
     if (endForAll && isHost) {
@@ -891,6 +925,23 @@ export function MeetingRoom({ roomId }: MeetingRoomProps) {
                     <Text>{audioOnly ? "VOICE" : "VIDEO"}</Text>
                   </HStack>
                 </Badge>
+                {isRecording && (
+                  <Badge
+                    bg="#FEF2F2"
+                    color="#DC2626"
+                    border="1px solid #FECACA"
+                    borderRadius="full"
+                    px="2.5"
+                    py="0.5"
+                    fontSize="10px"
+                    fontWeight="900"
+                  >
+                    <HStack gap="1.5">
+                      <Box w="7px" h="7px" borderRadius="full" bg="#DC2626" />
+                      <Text>REC</Text>
+                    </HStack>
+                  </Badge>
+                )}
                 {accessMode !== "everyone" && (
                   <Badge
                     bg={ACCESS_MODE_META[accessMode].bg}
@@ -964,12 +1015,75 @@ export function MeetingRoom({ roomId }: MeetingRoomProps) {
         {/* Participant Stage */}
         <Box flex="1" overflowY="auto" p={density === "mini" ? { base: "2.5", sm: "4", md: "6" } : { base: "4", sm: "6", md: "8" }}>
           <Box maxW={focusedParticipant || density === "mini" || density === "compact" || !audioOnly ? "1280px" : "980px"} mx="auto">
-            {(audioBlocked ||
+            {(isRecording ||
+              recordingNotice ||
+              audioBlocked ||
               micError ||
               cameraError ||
               connectionState === ConnectionState.Reconnecting ||
               connectionState === ConnectionState.Disconnected) && (
               <VStack align="stretch" gap="2" mb="4">
+                {isRecording && (
+                  <Flex
+                    bg="#FEF2F2"
+                    border="1px solid #FECACA"
+                    borderRadius="14px"
+                    px="4"
+                    py="2.5"
+                    align="center"
+                    justify="space-between"
+                    gap="3"
+                    wrap="wrap"
+                  >
+                    <HStack gap="2">
+                      <Box w="8px" h="8px" borderRadius="full" bg="#DC2626" flexShrink={0} />
+                      <Text fontSize="12.5px" fontWeight="700" color="#991B1B">
+                        Recording in progress — This {audioOnly ? "voice" : "video"} meeting is being recorded by the host.
+                      </Text>
+                    </HStack>
+                    {isHost && (
+                      <Button
+                        size="xs"
+                        bg="#DC2626"
+                        color="white"
+                        px="3"
+                        h="28px"
+                        borderRadius="full"
+                        fontWeight="700"
+                        disabled={recordingBusy}
+                        onClick={handleToggleRecording}
+                      >
+                        Stop Recording
+                      </Button>
+                    )}
+                  </Flex>
+                )}
+
+                {recordingNotice && (
+                  <Flex
+                    bg="#FFFBEB"
+                    border="1px solid #FDE68A"
+                    borderRadius="14px"
+                    px="4"
+                    py="2.5"
+                    align="center"
+                    justify="space-between"
+                    gap="3"
+                  >
+                    <Text fontSize="12.5px" fontWeight="600" color="#92400E">
+                      {recordingNotice}
+                    </Text>
+                    <Button
+                      size="xs"
+                      variant="ghost"
+                      color="#92400E"
+                      onClick={() => setRecordingNotice(null)}
+                    >
+                      Dismiss
+                    </Button>
+                  </Flex>
+                )}
+
                 {connectionState === ConnectionState.Reconnecting && (
                   <Flex
                     bg="#EFF6FF"
@@ -1202,6 +1316,9 @@ export function MeetingRoom({ roomId }: MeetingRoomProps) {
         isMuted={isMuted}
         canUseCamera={canUseCamera}
         isCameraOn={isCameraOn}
+        canRecord={isHost && recordingConfigured}
+        isRecording={isRecording}
+        recordingBusy={recordingBusy}
         isHost={isHost}
         participantCount={participants.length}
         waitingCount={waitingGuests.length}
@@ -1209,6 +1326,7 @@ export function MeetingRoom({ roomId }: MeetingRoomProps) {
         copiedInvite={copiedInvite}
         onToggleMute={handleToggleSelfMute}
         onToggleCamera={() => setIsCameraOn((prev) => !prev)}
+        onToggleRecording={handleToggleRecording}
         onOpenDevices={handleOpenDevices}
         onTogglePanel={() => setIsPanelOpen((o) => !o)}
         onCopyInvite={handleCopyInvite}

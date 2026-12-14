@@ -7,7 +7,7 @@ export type RecordingStatus =
   | "completed"
   | "failed"
 
-export type RecordingType = "audio" | "video"
+export type RecordingType = "audio" | "video" | "broadcast"
 
 export interface IRecordingAccessLog {
   userId: string
@@ -25,7 +25,8 @@ export interface IRecordingAccessPolicy {
 }
 
 export interface IMeetingRecording extends Document {
-  meetingId: mongoose.Types.ObjectId
+  meetingId?: mongoose.Types.ObjectId | null
+  broadcastId?: string | null
   roomId: string
   meetingTitle: string
   hostId: string
@@ -89,7 +90,14 @@ const MeetingRecordingSchema = new Schema<IMeetingRecording>(
     meetingId: {
       type: Schema.Types.ObjectId,
       ref: "Meeting",
-      required: true,
+      required: false,
+      default: null,
+      index: true,
+    },
+    broadcastId: {
+      type: String,
+      required: false,
+      default: null,
       index: true,
     },
     roomId: {

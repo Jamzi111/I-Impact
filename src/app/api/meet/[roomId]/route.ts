@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server"
 import connectDB from "@/lib/mongodb"
 import Meeting from "@/models/Meeting"
 import MeetingParticipant from "@/models/MeetingParticipant"
+import MeetingRecording from "@/models/MeetingRecording"
+import { isRecordingConfigured } from "@/lib/egress"
 import {
   getAuthenticatedStaff,
   canControlMeeting,
@@ -116,6 +118,14 @@ export async function GET(
       }
     }
 
+    // Active recording status (visible to all admitted room participants as REC indicator)
+    const activeRecordingDoc = await MeetingRecording.findOne({
+      roomId,
+      status: { $in: ["starting", "recording"] },
+    })
+      .select("egressId status type startedAt")
+      .lean()
+
     return NextResponse.json({
       success: true,
       accessDenied: false,
@@ -123,6 +133,9 @@ export async function GET(
       canControlRoom: isAdminOrCreator,
       staffName: session?.name || null,
       staffEmail: session?.email || null,
+      isRecording: Boolean(activeRecordingDoc),
+      recordingStatus: activeRecordingDoc ? (activeRecordingDoc as any).status : null,
+      recordingConfigured: isAdminOrCreator ? isRecordingConfigured() : false,
       meeting: {
         roomId: meeting.roomId,
         title: meeting.title,

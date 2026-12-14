@@ -61,6 +61,50 @@ export async function createLiveKitToken({
   return { token, url: config.url }
 }
 
+export type BroadcastParticipantRole = "host" | "moderator" | "guest_speaker" | "viewer"
+
+export async function createBroadcastLiveKitToken({
+  roomId,
+  participantId,
+  displayName,
+  role,
+  canPublishData = true,
+}: {
+  roomId: string
+  participantId: string
+  displayName: string
+  role: BroadcastParticipantRole
+  canPublishData?: boolean
+}): Promise<{ token: string; url: string }> {
+  const config = getLiveKitConfig()
+  if (!config) {
+    throw new Error("LiveKit credentials are not configured on the server.")
+  }
+
+  const canPublishMedia = role === "host" || role === "guest_speaker"
+
+  const at = new AccessToken(config.apiKey, config.apiSecret, {
+    identity: participantId,
+    name: displayName,
+    ttl: "4h",
+  })
+
+  at.addGrant({
+    roomJoin: true,
+    room: roomId,
+    canPublish: canPublishMedia,
+    canSubscribe: true,
+    canPublishData,
+    canPublishSources: canPublishMedia
+      ? [TrackSource.MICROPHONE, TrackSource.CAMERA]
+      : [],
+    roomAdmin: role === "host",
+  })
+
+  const token = await at.toJwt()
+  return { token, url: config.url }
+}
+
 export function getRoomServiceClient(): RoomServiceClient | null {
   const config = getLiveKitConfig()
   if (!config) return null

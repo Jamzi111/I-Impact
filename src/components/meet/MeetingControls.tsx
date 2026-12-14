@@ -18,6 +18,9 @@ interface MeetingControlsProps {
   isMuted: boolean
   canUseCamera?: boolean
   isCameraOn?: boolean
+  canRecord?: boolean
+  isRecording?: boolean
+  recordingBusy?: boolean
   isHost: boolean
   participantCount: number
   waitingCount: number
@@ -25,6 +28,7 @@ interface MeetingControlsProps {
   copiedInvite: boolean
   onToggleMute: () => void
   onToggleCamera?: () => void
+  onToggleRecording?: () => void
   onOpenDevices?: () => void
   onTogglePanel: () => void
   onCopyInvite: () => void
@@ -35,6 +39,9 @@ export function MeetingControls({
   isMuted,
   canUseCamera = false,
   isCameraOn = false,
+  canRecord = false,
+  isRecording = false,
+  recordingBusy = false,
   isHost,
   participantCount,
   waitingCount,
@@ -42,6 +49,7 @@ export function MeetingControls({
   copiedInvite,
   onToggleMute,
   onToggleCamera,
+  onToggleRecording,
   onOpenDevices,
   onTogglePanel,
   onCopyInvite,
@@ -120,8 +128,42 @@ export function MeetingControls({
           )}
         </HStack>
 
-        {/* Center Controls: Devices + Participants + Copy Link */}
+        {/* Center Controls: Record (Host) + Devices + Participants + Copy Link */}
         <HStack gap={{ base: "1.5", sm: "2.5" }} flexShrink={0}>
+          {canRecord && onToggleRecording && (
+            <Button
+              type="button"
+              disabled={recordingBusy}
+              onClick={onToggleRecording}
+              h={{ base: "42px", sm: "48px" }}
+              px={{ base: "2.5", sm: "4" }}
+              minW="0"
+              borderRadius="full"
+              bg={isRecording ? "#FEF2F2" : "#F1F5F9"}
+              color={isRecording ? "#DC2626" : "#334155"}
+              border="1.5px solid"
+              borderColor={isRecording ? "#FECACA" : "#E2E8F0"}
+              fontSize="12.5px"
+              fontWeight="800"
+              _hover={{ bg: isRecording ? "#FEE2E2" : "#E2E8F0" }}
+              aria-label={isRecording ? "Stop recording" : "Start recording"}
+              title={isRecording ? "Stop Recording" : "Record Meeting"}
+            >
+              <HStack gap="1.5">
+                <Box
+                  w="10px"
+                  h="10px"
+                  borderRadius={isRecording ? "2px" : "full"}
+                  bg="#DC2626"
+                  flexShrink={0}
+                />
+                <Text display={{ base: "none", sm: "inline" }}>
+                  {recordingBusy ? "..." : isRecording ? "Stop Rec" : "Record"}
+                </Text>
+              </HStack>
+            </Button>
+          )}
+
           {onOpenDevices && (
             <Button
               type="button"

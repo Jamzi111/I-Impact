@@ -27,6 +27,7 @@ import {
   ArrowRightIcon,
 } from "@/components/icons"
 import { AccessControlSelector } from "@/components/meet/AccessControlSelector"
+import { AdminRecordingsLibrary } from "@/components/meet/AdminRecordingsLibrary"
 import {
   ACCESS_MODE_META,
   MeetingAccessMode,
@@ -609,6 +610,9 @@ export default function AdminMeetPage() {
                 </VStack>
               )}
             </Box>
+
+            {/* Recording Library (Private Backblaze B2 Playback & Permissions) */}
+            <AdminRecordingsLibrary />
           </VStack>
         </Box>
       </SimpleGrid>
