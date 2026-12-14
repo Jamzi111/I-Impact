@@ -354,6 +354,26 @@ export function MobileNavDrawer({
           <Box mt="3" pt="3" borderTop="1px solid" borderColor="gray.100">
             <VStack gap="2" w="100%">
               <Link
+                href="/live"
+                style={{ width: "100%" }}
+                onClick={onClose}
+              >
+                <Button
+                  w="100%"
+                  size="sm"
+                  bg="linear-gradient(135deg, #be123c 0%, #e11d48 100%)"
+                  color="white"
+                  _hover={{ bg: "#9f1239" }}
+                  fontWeight="bold"
+                  borderRadius="lg"
+                >
+                  <HStack gap="1.5">
+                    <Box w="8px" h="8px" borderRadius="full" bg="white" />
+                    <Text>I-IMPACT LIVE</Text>
+                  </HStack>
+                </Button>
+              </Link>
+              <Link
                 href={liveMeetings.length === 1 ? `/meet/room/${encodeURIComponent(liveMeetings[0].roomId)}` : "/meet"}
                 style={{ width: "100%" }}
                 onClick={onClose}

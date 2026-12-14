@@ -194,6 +194,34 @@ export function Header({ variant = "default" }: { variant?: "default" | "dark" |
                 {/* Notifications Popover */}
                 <NotificationsPopover isDarkNav={isDarkNav} />
 
+                {/* Desktop CTA Button: I-IMPACT LIVE */}
+                <Box flexShrink={0}>
+                  <Link href="/live">
+                    <Button
+                      size="xs"
+                      h={{ lg: "26px", xl: "28px" }}
+                      bg="linear-gradient(135deg, #be123c 0%, #e11d48 100%)"
+                      color="white"
+                      _hover={{
+                        transform: "translateY(-1px)",
+                        boxShadow: "0 3px 8px rgba(225, 29, 72, 0.35)",
+                      }}
+                      _active={{ transform: "translateY(0)" }}
+                      borderRadius="full"
+                      fontWeight="bold"
+                      px={{ lg: "2", xl: "2.5" }}
+                      fontSize={{ lg: "9.5px", xl: "10.5px" }}
+                      transition="all 0.2s ease"
+                      boxShadow="0 1px 4px rgba(190, 18, 60, 0.2)"
+                    >
+                      <HStack gap="1">
+                        <Box w="6px" h="6px" borderRadius="full" bg="white" />
+                        <Text fontSize={{ lg: "9.5px", xl: "10.5px" }}>LIVE</Text>
+                      </HStack>
+                    </Button>
+                  </Link>
+                </Box>
+
                 {/* Desktop CTA Button: I-IMPACT MEET (Positioned right before Donate) */}
                 <Box flexShrink={0}>
                   <Link href={liveMeetings.length === 1 ? `/meet/room/${encodeURIComponent(liveMeetings[0].roomId)}` : "/meet"}>
