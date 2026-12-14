@@ -41,33 +41,20 @@ export function BroadcastRoom({ broadcastId }: BroadcastRoomProps) {
   const [sendingComment, setSendingComment] = useState(false)
   const [chatError, setChatError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
+  const [needsName, setNeedsName] = useState(false)
+  const [viewerNameInput, setViewerNameInput] = useState("")
   const [error, setError] = useState<string | null>(null)
   const [updatingStatus, setUpdatingStatus] = useState(false)
   const [isRecording, setIsRecording] = useState(false)
   const [recordingBusy, setRecordingBusy] = useState(false)
   const [copied, setCopied] = useState(false)
 
-  const loadBroadcastAndToken = useCallback(async () => {
-    try {
-      setLoading(true)
-      setError(null)
-
-      const res = await fetch(`/api/live/${broadcastId}`)
-      const data = await res.json()
-      if (!res.ok) {
-        setError(data.error || "Unable to load broadcast.")
-        return
-      }
-      setBroadcast(data.broadcast)
-
-      if (data.broadcast.status === "ended") {
-        return
-      }
-
+  const joinWithToken = useCallback(
+    async (displayName?: string) => {
       const tokenRes = await fetch(`/api/live/${broadcastId}/token`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({}),
+        body: JSON.stringify(displayName ? { displayName } : {}),
       })
       const tokenJson = await tokenRes.json()
       if (!tokenRes.ok) {
@@ -90,12 +77,49 @@ export function BroadcastRoom({ broadcastId }: BroadcastRoomProps) {
           setComments(commentsJson.comments)
         }
       }
+    },
+    [broadcastId]
+  )
+
+  const loadBroadcastAndToken = useCallback(async () => {
+    try {
+      setLoading(true)
+      setError(null)
+
+      const res = await fetch(`/api/live/${broadcastId}`)
+      const data = await res.json()
+      if (!res.ok) {
+        setError(data.error || "Unable to load broadcast.")
+        return
+      }
+      setBroadcast(data.broadcast)
+
+      if (data.broadcast.status === "ended") {
+        return
+      }
+
+      const isStaffOrMod = Boolean(
+        data.permissions?.canControl || data.permissions?.canModerate
+      )
+      if (!isStaffOrMod) {
+        const savedName =
+          typeof window !== "undefined"
+            ? sessionStorage.getItem("live_viewer_name")?.trim() || ""
+            : ""
+        if (!savedName) {
+          setNeedsName(true)
+          return
+        }
+        await joinWithToken(savedName)
+      } else {
+        await joinWithToken()
+      }
     } catch {
       setError("Network error while loading broadcast.")
     } finally {
       setLoading(false)
     }
-  }, [broadcastId])
+  }, [broadcastId, joinWithToken])
 
   useEffect(() => {
     loadBroadcastAndToken()
@@ -264,10 +288,100 @@ export function BroadcastRoom({ broadcastId }: BroadcastRoomProps) {
     })
   }
 
+  const handleViewerNameSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    const trimmed = viewerNameInput.trim()
+    if (!trimmed) return
+    if (typeof window !== "undefined") {
+      sessionStorage.setItem("live_viewer_name", trimmed)
+    }
+    setNeedsName(false)
+    setLoading(true)
+    try {
+      await joinWithToken(trimmed)
+    } finally {
+      setLoading(false)
+    }
+  }
+
   if (loading) {
     return (
       <div style={{ padding: "48px 24px", textAlign: "center", color: "#94a3b8" }}>
         Loading broadcast...
+      </div>
+    )
+  }
+
+  if (needsName && broadcast) {
+    return (
+      <div
+        style={{
+          position: "fixed",
+          inset: 0,
+          backgroundColor: "#0b0f19",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          padding: "20px",
+          zIndex: 50,
+        }}
+      >
+        <form
+          onSubmit={handleViewerNameSubmit}
+          style={{
+            width: "100%",
+            maxWidth: "380px",
+            backgroundColor: "#111827",
+            border: "1px solid rgba(255,255,255,0.12)",
+            borderRadius: "16px",
+            padding: "24px",
+            color: "#f8fafc",
+            display: "flex",
+            flexDirection: "column",
+            gap: "14px",
+          }}
+        >
+          <h1 style={{ fontSize: "20px", fontWeight: 700, margin: 0 }}>
+            {broadcast.title}
+          </h1>
+          <p style={{ fontSize: "13px", color: "#94a3b8", margin: 0 }}>
+            Hosted by {broadcast.hostName}. Enter your name to join and chat.
+          </p>
+          <input
+            type="text"
+            value={viewerNameInput}
+            onChange={(e) => setViewerNameInput(e.target.value)}
+            placeholder="Your name"
+            required
+            maxLength={40}
+            autoFocus
+            style={{
+              padding: "10px 14px",
+              borderRadius: "10px",
+              border: "1px solid rgba(255,255,255,0.2)",
+              backgroundColor: "#0b0f19",
+              color: "#ffffff",
+              fontSize: "14px",
+              outline: "none",
+            }}
+          />
+          <button
+            type="submit"
+            disabled={!viewerNameInput.trim()}
+            style={{
+              padding: "10px 16px",
+              borderRadius: "10px",
+              border: "none",
+              backgroundColor: "#e11d48",
+              color: "#ffffff",
+              fontSize: "14px",
+              fontWeight: 700,
+              cursor: "pointer",
+            }}
+          >
+            Join Livestream
+          </button>
+        </form>
       </div>
     )
   }
