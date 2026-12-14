@@ -282,15 +282,22 @@ export function BroadcastRoom({ broadcastId }: BroadcastRoomProps) {
   }
 
   return (
-    <div style={{ maxWidth: "1200px", margin: "0 auto", padding: "24px 16px" }}>
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "minmax(0, 1fr) 340px",
-          gap: "20px",
-          alignItems: "start",
-        }}
-      >
+    <div style={{ maxWidth: "1200px", margin: "0 auto", padding: "16px" }}>
+      <style>{`
+        .live-room-grid {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) 340px;
+          gap: 20px;
+          align-items: start;
+        }
+        @media (max-width: 960px) {
+          .live-room-grid {
+            grid-template-columns: 1fr;
+            gap: 16px;
+          }
+        }
+      `}</style>
+      <div className="live-room-grid">
         {/* Left: Video Player & Controls */}
         <div>
           <BroadcastPlayer
