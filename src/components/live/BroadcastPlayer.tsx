@@ -71,14 +71,12 @@ export function BroadcastPlayer({
       style={{
         position: "relative",
         width: "100%",
-        aspectRatio: "16 / 9",
+        height: "100%",
         backgroundColor: "#0b0f19",
-        borderRadius: "16px",
         overflow: "hidden",
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
-        border: "1px solid rgba(255,255,255,0.1)",
       }}
     >
       {/* Top overlay: LIVE badge & viewer count */}

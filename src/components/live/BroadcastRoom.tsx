@@ -6,8 +6,10 @@ import {
   useBroadcastLiveKit,
 } from "@/hooks/useBroadcastLiveKit"
 import { BroadcastPlayer, FloatingReaction } from "./BroadcastPlayer"
-import { ChatComment, LiveChatPanel } from "./LiveChatPanel"
+import type { ChatComment } from "./LiveChatPanel"
 import type { BroadcastParticipantRole } from "@/lib/livekit"
+
+const REACTION_EMOJIS = ["❤️", "👏", "👍", "😂", "🔥"]
 
 interface BroadcastData {
   broadcastId: string
@@ -35,6 +37,9 @@ export function BroadcastRoom({ broadcastId }: BroadcastRoomProps) {
   } | null>(null)
   const [comments, setComments] = useState<ChatComment[]>([])
   const [reactions, setReactions] = useState<FloatingReaction[]>([])
+  const [messageInput, setMessageInput] = useState("")
+  const [sendingComment, setSendingComment] = useState(false)
+  const [chatError, setChatError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [updatingStatus, setUpdatingStatus] = useState(false)
@@ -100,6 +105,15 @@ export function BroadcastRoom({ broadcastId }: BroadcastRoomProps) {
   const isHost = role === "host"
   const canModerate = role === "host" || role === "moderator"
 
+  const pushComment = useCallback((comment: ChatComment) => {
+    setComments((prev) =>
+      prev.some((c) => c._id === comment._id) ? prev : [...prev.slice(-19), comment]
+    )
+    setTimeout(() => {
+      setComments((prev) => prev.filter((c) => c._id !== comment._id))
+    }, 10000)
+  }, [])
+
   const pushReaction = useCallback((reaction: FloatingReaction) => {
     setReactions((prev) => [...prev.slice(-14), reaction])
     setTimeout(() => {
@@ -110,11 +124,7 @@ export function BroadcastRoom({ broadcastId }: BroadcastRoomProps) {
   const handleDataEvent = useCallback(
     (event: BroadcastDataEvent) => {
       if (event.type === "comment") {
-        setComments((prev) =>
-          prev.some((c) => c._id === event.comment._id)
-            ? prev
-            : [...prev, event.comment]
-        )
+        pushComment(event.comment)
       } else if (event.type === "comment_deleted") {
         setComments((prev) => prev.filter((c) => c._id !== event.commentId))
       } else if (event.type === "reaction") {
@@ -125,7 +135,7 @@ export function BroadcastRoom({ broadcastId }: BroadcastRoomProps) {
         })
       }
     },
-    [pushReaction]
+    [pushComment, pushReaction]
   )
 
   const {
@@ -214,6 +224,7 @@ export function BroadcastRoom({ broadcastId }: BroadcastRoomProps) {
       throw new Error(data.error || "Failed to post comment.")
     }
     setComments((prev) => [...prev, data.comment])
+    pushComment(data.comment)
     await sendDataEvent({ type: "comment", comment: data.comment })
   }
 
@@ -281,192 +292,378 @@ export function BroadcastRoom({ broadcastId }: BroadcastRoomProps) {
     )
   }
 
+  const handleCommentSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    const trimmed = messageInput.trim()
+    if (!trimmed || sendingComment) return
+    try {
+      setSendingComment(true)
+      setChatError(null)
+      await handleSendComment(trimmed)
+      setMessageInput("")
+    } catch (err) {
+      setChatError(err instanceof Error ? err.message : "Failed to send comment.")
+    } finally {
+      setSendingComment(false)
+    }
+  }
+
   return (
-    <div style={{ maxWidth: "1200px", margin: "0 auto", padding: "16px" }}>
-      <style>{`
-        .live-room-grid {
-          display: grid;
-          grid-template-columns: minmax(0, 1fr) 340px;
-          gap: 20px;
-          align-items: start;
-        }
-        @media (max-width: 960px) {
-          .live-room-grid {
-            grid-template-columns: 1fr;
-            gap: 16px;
-          }
-        }
-      `}</style>
-      <div className="live-room-grid">
-        {/* Left: Video Player & Controls */}
-        <div>
-          <BroadcastPlayer
-            isLive={broadcast.status === "live"}
-            isHost={isHost}
-            hostName={broadcast.hostName}
-            viewerCount={viewerCount}
-            localVideoTrack={localVideoTrack}
-            remoteVideoTracks={remoteVideoTracks}
-            remoteAudioTracks={remoteAudioTracks}
-            reactions={reactions}
-          />
+    <div
+      style={{
+        position: "fixed",
+        inset: 0,
+        width: "100vw",
+        height: "100dvh",
+        backgroundColor: "#0b0f19",
+        overflow: "hidden",
+        zIndex: 50,
+      }}
+    >
+      {/* Full-screen Video Player */}
+      <BroadcastPlayer
+        isLive={broadcast.status === "live"}
+        isHost={isHost}
+        hostName={broadcast.hostName}
+        viewerCount={viewerCount}
+        localVideoTrack={localVideoTrack}
+        remoteVideoTracks={remoteVideoTracks}
+        remoteAudioTracks={remoteAudioTracks}
+        reactions={reactions}
+      />
 
-          <div
-            style={{
-              marginTop: "16px",
-              display: "flex",
-              flexWrap: "wrap",
-              justifyContent: "space-between",
-              alignItems: "center",
-              gap: "12px",
-            }}
-          >
-            <div>
-              <h1 style={{ fontSize: "22px", fontWeight: 700, color: "#0f172a", margin: 0 }}>
-                {broadcast.title}
-              </h1>
-              {broadcast.description ? (
-                <p style={{ fontSize: "14px", color: "#475569", marginTop: "4px" }}>
-                  {broadcast.description}
-                </p>
-              ) : null}
-              <p style={{ fontSize: "12px", color: "#64748b", marginTop: "4px" }}>
-                Connection: {connectionStatus}
-                {liveKitError ? ` (${liveKitError})` : ""}
-              </p>
-            </div>
+      {/* Top-right Controls Overlay */}
+      <div
+        style={{
+          position: "absolute",
+          top: "56px",
+          left: "16px",
+          right: "16px",
+          display: "flex",
+          flexWrap: "wrap",
+          justifyContent: "space-between",
+          alignItems: "center",
+          gap: "8px",
+          zIndex: 20,
+          pointerEvents: "none",
+        }}
+      >
+        <div
+          style={{
+            backgroundColor: "rgba(0,0,0,0.55)",
+            padding: "6px 12px",
+            borderRadius: "10px",
+            color: "#f8fafc",
+            maxWidth: "420px",
+          }}
+        >
+          <div style={{ fontSize: "14px", fontWeight: 700 }}>{broadcast.title}</div>
+          <div style={{ fontSize: "11px", color: "#cbd5e1" }}>
+            {connectionStatus}
+            {liveKitError ? ` (${liveKitError})` : ""}
+          </div>
+        </div>
 
-            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
-              {isHost && (
-                <>
-                  <button
-                    type="button"
-                    onClick={toggleCamera}
-                    style={{
-                      padding: "8px 14px",
-                      borderRadius: "8px",
-                      border: "1px solid #cbd5e1",
-                      backgroundColor: isCameraOn ? "#0f172a" : "#ffffff",
-                      color: isCameraOn ? "#ffffff" : "#0f172a",
-                      fontSize: "13px",
-                      fontWeight: 600,
-                      cursor: "pointer",
-                    }}
-                  >
-                    {isCameraOn ? "Camera On" : "Camera Off"}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={toggleMic}
-                    style={{
-                      padding: "8px 14px",
-                      borderRadius: "8px",
-                      border: "1px solid #cbd5e1",
-                      backgroundColor: isMicOn ? "#0f172a" : "#ffffff",
-                      color: isMicOn ? "#ffffff" : "#0f172a",
-                      fontSize: "13px",
-                      fontWeight: 600,
-                      cursor: "pointer",
-                    }}
-                  >
-                    {isMicOn ? "Mic On" : "Mic Off"}
-                  </button>
-
-                  {broadcast.status === "live" && (
-                    <button
-                      type="button"
-                      disabled={recordingBusy}
-                      onClick={handleToggleRecording}
-                      style={{
-                        padding: "8px 14px",
-                        borderRadius: "8px",
-                        border: "1px solid #cbd5e1",
-                        backgroundColor: isRecording ? "#fef2f2" : "#ffffff",
-                        color: isRecording ? "#dc2626" : "#0f172a",
-                        fontSize: "13px",
-                        fontWeight: 600,
-                        cursor: "pointer",
-                      }}
-                    >
-                      {recordingBusy
-                        ? "Updating..."
-                        : isRecording
-                        ? "Stop Recording"
-                        : "Start Recording"}
-                    </button>
-                  )}
-
-                  {broadcast.status === "scheduled" ? (
-                    <button
-                      type="button"
-                      disabled={updatingStatus}
-                      onClick={() => handleStatusAction("go_live")}
-                      style={{
-                        padding: "8px 16px",
-                        borderRadius: "8px",
-                        border: "none",
-                        backgroundColor: "#e11d48",
-                        color: "#ffffff",
-                        fontSize: "13px",
-                        fontWeight: 700,
-                        cursor: "pointer",
-                      }}
-                    >
-                      {updatingStatus ? "Starting..." : "Go Live"}
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      disabled={updatingStatus}
-                      onClick={() => handleStatusAction("end")}
-                      style={{
-                        padding: "8px 16px",
-                        borderRadius: "8px",
-                        border: "none",
-                        backgroundColor: "#dc2626",
-                        color: "#ffffff",
-                        fontSize: "13px",
-                        fontWeight: 700,
-                        cursor: "pointer",
-                      }}
-                    >
-                      {updatingStatus ? "Ending..." : "End Broadcast"}
-                    </button>
-                  )}
-                </>
-              )}
-
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "6px", pointerEvents: "auto" }}>
+          {isHost && (
+            <>
               <button
                 type="button"
-                onClick={handleShare}
+                onClick={toggleCamera}
                 style={{
-                  padding: "8px 14px",
-                  borderRadius: "8px",
-                  border: "1px solid #cbd5e1",
-                  backgroundColor: "#ffffff",
-                  color: "#0f172a",
-                  fontSize: "13px",
+                  padding: "7px 12px",
+                  borderRadius: "9999px",
+                  border: "1px solid rgba(255,255,255,0.25)",
+                  backgroundColor: isCameraOn ? "rgba(15,23,42,0.85)" : "rgba(255,255,255,0.9)",
+                  color: isCameraOn ? "#ffffff" : "#0f172a",
+                  fontSize: "12px",
                   fontWeight: 600,
                   cursor: "pointer",
                 }}
               >
-                {copied ? "Link Copied" : "Share"}
+                {isCameraOn ? "Cam On" : "Cam Off"}
               </button>
+              <button
+                type="button"
+                onClick={toggleMic}
+                style={{
+                  padding: "7px 12px",
+                  borderRadius: "9999px",
+                  border: "1px solid rgba(255,255,255,0.25)",
+                  backgroundColor: isMicOn ? "rgba(15,23,42,0.85)" : "rgba(255,255,255,0.9)",
+                  color: isMicOn ? "#ffffff" : "#0f172a",
+                  fontSize: "12px",
+                  fontWeight: 600,
+                  cursor: "pointer",
+                }}
+              >
+                {isMicOn ? "Mic On" : "Mic Off"}
+              </button>
+
+              {broadcast.status === "live" && (
+                <button
+                  type="button"
+                  disabled={recordingBusy}
+                  onClick={handleToggleRecording}
+                  style={{
+                    padding: "7px 12px",
+                    borderRadius: "9999px",
+                    border: "1px solid rgba(255,255,255,0.25)",
+                    backgroundColor: isRecording ? "#dc2626" : "rgba(15,23,42,0.85)",
+                    color: "#ffffff",
+                    fontSize: "12px",
+                    fontWeight: 600,
+                    cursor: "pointer",
+                  }}
+                >
+                  {recordingBusy ? "..." : isRecording ? "Stop Rec" : "Record"}
+                </button>
+              )}
+
+              {broadcast.status === "scheduled" ? (
+                <button
+                  type="button"
+                  disabled={updatingStatus}
+                  onClick={() => handleStatusAction("go_live")}
+                  style={{
+                    padding: "7px 14px",
+                    borderRadius: "9999px",
+                    border: "none",
+                    backgroundColor: "#e11d48",
+                    color: "#ffffff",
+                    fontSize: "12px",
+                    fontWeight: 700,
+                    cursor: "pointer",
+                  }}
+                >
+                  {updatingStatus ? "Starting..." : "Go Live"}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={updatingStatus}
+                  onClick={() => handleStatusAction("end")}
+                  style={{
+                    padding: "7px 14px",
+                    borderRadius: "9999px",
+                    border: "none",
+                    backgroundColor: "#dc2626",
+                    color: "#ffffff",
+                    fontSize: "12px",
+                    fontWeight: 700,
+                    cursor: "pointer",
+                  }}
+                >
+                  {updatingStatus ? "Ending..." : "End"}
+                </button>
+              )}
+            </>
+          )}
+
+          <button
+            type="button"
+            onClick={handleShare}
+            style={{
+              padding: "7px 12px",
+              borderRadius: "9999px",
+              border: "1px solid rgba(255,255,255,0.25)",
+              backgroundColor: "rgba(15,23,42,0.85)",
+              color: "#ffffff",
+              fontSize: "12px",
+              fontWeight: 600,
+              cursor: "pointer",
+            }}
+          >
+            {copied ? "Copied" : "Share"}
+          </button>
+        </div>
+      </div>
+
+      {/* Bottom-left Overlaid Ephemeral Chat (10s TTL) + Input Bar */}
+      <div
+        style={{
+          position: "absolute",
+          bottom: "16px",
+          left: "16px",
+          right: "16px",
+          display: "flex",
+          flexDirection: "column",
+          gap: "10px",
+          zIndex: 20,
+          pointerEvents: "none",
+        }}
+      >
+        {/* Overlaid Comments */}
+        <div
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            gap: "6px",
+            maxWidth: "420px",
+            maxHeight: "36vh",
+            overflowY: "auto",
+            pointerEvents: "auto",
+          }}
+        >
+          {comments.map((c) => (
+            <div
+              key={c._id}
+              style={{
+                backgroundColor: "rgba(15, 23, 42, 0.65)",
+                backdropFilter: "blur(6px)",
+                color: "#f8fafc",
+                padding: "6px 10px",
+                borderRadius: "12px",
+                fontSize: "13px",
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "flex-start",
+                gap: "8px",
+              }}
+            >
+              <div>
+                <span style={{ fontWeight: 700, color: "#facc15", marginRight: "6px" }}>
+                  {c.senderName}
+                </span>
+                <span style={{ wordBreak: "break-word" }}>{c.message}</span>
+              </div>
+              {canModerate && (
+                <div style={{ display: "flex", gap: "6px", flexShrink: 0 }}>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteComment(c._id)}
+                    style={{
+                      fontSize: "11px",
+                      color: "#fca5a5",
+                      background: "none",
+                      border: "none",
+                      cursor: "pointer",
+                      padding: 0,
+                    }}
+                  >
+                    Del
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleModerateUser(c.senderId, c.senderName, "mute")}
+                    style={{
+                      fontSize: "11px",
+                      color: "#fcd34d",
+                      background: "none",
+                      border: "none",
+                      cursor: "pointer",
+                      padding: 0,
+                    }}
+                  >
+                    Mute
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleModerateUser(c.senderId, c.senderName, "block")}
+                    style={{
+                      fontSize: "11px",
+                      color: "#f87171",
+                      background: "none",
+                      border: "none",
+                      cursor: "pointer",
+                      padding: 0,
+                    }}
+                  >
+                    Block
+                  </button>
+                </div>
+              )}
             </div>
-          </div>
+          ))}
         </div>
 
-        {/* Right: Comments & Reactions panel */}
-        <LiveChatPanel
-          comments={comments}
-          allowComments={broadcast.allowComments}
-          allowReactions={broadcast.allowReactions}
-          canModerate={canModerate}
-          onSendComment={handleSendComment}
-          onSendReaction={handleSendReaction}
-          onDeleteComment={handleDeleteComment}
-          onModerateUser={handleModerateUser}
-        />
+        {/* Bottom Input + Emoji Reactions Bar */}
+        <div
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            alignItems: "center",
+            gap: "8px",
+            pointerEvents: "auto",
+          }}
+        >
+          {broadcast.allowComments && (
+            <form
+              onSubmit={handleCommentSubmit}
+              style={{
+                display: "flex",
+                gap: "6px",
+                flex: "1 1 220px",
+                maxWidth: "420px",
+              }}
+            >
+              <input
+                type="text"
+                value={messageInput}
+                onChange={(e) => setMessageInput(e.target.value)}
+                placeholder="Add a comment..."
+                maxLength={500}
+                style={{
+                  flex: 1,
+                  padding: "9px 14px",
+                  borderRadius: "9999px",
+                  border: "1px solid rgba(255,255,255,0.25)",
+                  backgroundColor: "rgba(15, 23, 42, 0.7)",
+                  color: "#ffffff",
+                  fontSize: "13px",
+                  outline: "none",
+                }}
+              />
+              <button
+                type="submit"
+                disabled={sendingComment || !messageInput.trim()}
+                style={{
+                  padding: "9px 16px",
+                  borderRadius: "9999px",
+                  border: "none",
+                  backgroundColor: "#e11d48",
+                  color: "#ffffff",
+                  fontSize: "13px",
+                  fontWeight: 700,
+                  cursor: "pointer",
+                  opacity: sendingComment || !messageInput.trim() ? 0.5 : 1,
+                }}
+              >
+                Send
+              </button>
+            </form>
+          )}
+
+          {broadcast.allowReactions && (
+            <div style={{ display: "flex", gap: "6px" }}>
+              {REACTION_EMOJIS.map((emoji) => (
+                <button
+                  key={emoji}
+                  type="button"
+                  onClick={() => handleSendReaction(emoji)}
+                  style={{
+                    width: "38px",
+                    height: "38px",
+                    borderRadius: "9999px",
+                    border: "1px solid rgba(255,255,255,0.25)",
+                    backgroundColor: "rgba(15, 23, 42, 0.7)",
+                    fontSize: "18px",
+                    cursor: "pointer",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  {emoji}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {chatError && (
+          <p style={{ fontSize: "12px", color: "#fca5a5", margin: 0 }}>{chatError}</p>
+        )}
       </div>
     </div>
   )
