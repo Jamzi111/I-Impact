@@ -28,6 +28,7 @@ interface BroadcastRoomProps {
 
 export function BroadcastRoom({ broadcastId }: BroadcastRoomProps) {
   const [broadcast, setBroadcast] = useState<BroadcastData | null>(null)
+  const [elapsedSeconds, setElapsedSeconds] = useState(0)
   const [tokenData, setTokenData] = useState<{
     token: string
     url: string
@@ -124,6 +125,24 @@ export function BroadcastRoom({ broadcastId }: BroadcastRoomProps) {
   useEffect(() => {
     loadBroadcastAndToken()
   }, [loadBroadcastAndToken])
+
+  useEffect(() => {
+    if (broadcast?.status !== "live") {
+      setElapsedSeconds(0)
+      return
+    }
+    const interval = setInterval(() => {
+      setElapsedSeconds((prev) => prev + 1)
+    }, 1000)
+    return () => clearInterval(interval)
+  }, [broadcast?.status])
+
+  const formatDuration = (secs: number) => {
+    const h = String(Math.floor(secs / 3600)).padStart(2, "0")
+    const m = String(Math.floor((secs % 3600) / 60)).padStart(2, "0")
+    const s = String(secs % 60).padStart(2, "0")
+    return `${h}:${m}:${s}`
+  }
 
   const role: BroadcastParticipantRole = tokenData?.role ?? "viewer"
   const isHost = role === "host"
@@ -446,36 +465,69 @@ export function BroadcastRoom({ broadcastId }: BroadcastRoomProps) {
         reactions={reactions}
       />
 
-      {/* Top-right Controls Overlay */}
+      {/* Top Bar Overlay */}
       <div
         style={{
           position: "absolute",
-          top: "56px",
+          top: "14px",
           left: "16px",
           right: "16px",
           display: "flex",
           flexWrap: "wrap",
           justifyContent: "space-between",
-          alignItems: "center",
+          alignItems: "flex-start",
           gap: "8px",
           zIndex: 20,
           pointerEvents: "none",
         }}
       >
-        <div
-          style={{
-            backgroundColor: "rgba(0,0,0,0.55)",
-            padding: "6px 12px",
-            borderRadius: "10px",
-            color: "#f8fafc",
-            maxWidth: "420px",
-          }}
-        >
-          <div style={{ fontSize: "14px", fontWeight: 700 }}>{broadcast.title}</div>
-          <div style={{ fontSize: "11px", color: "#cbd5e1" }}>
-            {connectionStatus}
-            {liveKitError ? ` (${liveKitError})` : ""}
+        <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+            <span style={{ fontSize: "14px", fontWeight: 800, color: "#ffffff", textShadow: "0 1px 3px rgba(0,0,0,0.8)" }}>
+              I IMPACT
+            </span>
+            <span
+              style={{
+                backgroundColor: broadcast.status === "live" ? (isHost ? "#16a34a" : "#e11d48") : "#475569",
+                color: "#ffffff",
+                fontSize: "11px",
+                fontWeight: 700,
+                padding: "3px 8px",
+                borderRadius: "9999px",
+              }}
+            >
+              {broadcast.status === "live" ? "LIVE" : "STANDBY"}
+            </span>
+            {broadcast.status === "live" && (
+              <span
+                style={{
+                  backgroundColor: "rgba(0,0,0,0.55)",
+                  color: "#f8fafc",
+                  fontSize: "11px",
+                  fontWeight: 600,
+                  padding: "3px 8px",
+                  borderRadius: "9999px",
+                }}
+              >
+                {formatDuration(elapsedSeconds)}
+              </span>
+            )}
           </div>
+          {isHost && (
+            <div
+              style={{
+                backgroundColor: "rgba(37, 99, 235, 0.85)",
+                color: "#ffffff",
+                fontSize: "11px",
+                fontWeight: 700,
+                padding: "4px 10px",
+                borderRadius: "9999px",
+                width: "fit-content",
+              }}
+            >
+              👑 Broadcasting as Host
+            </div>
+          )}
         </div>
 
         <div style={{ display: "flex", flexWrap: "wrap", gap: "6px", pointerEvents: "auto" }}>
