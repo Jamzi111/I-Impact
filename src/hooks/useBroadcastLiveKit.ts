@@ -9,6 +9,7 @@ import {
   Room,
   RoomEvent,
   Track,
+  VideoPresets,
 } from "livekit-client"
 import type { BroadcastParticipantRole } from "@/lib/livekit"
 
@@ -77,8 +78,15 @@ export function useBroadcastLiveKit({
 
     let cancelled = false
     const room = new Room({
-      adaptiveStream: true,
+      adaptiveStream: false,
       dynacast: true,
+      videoCaptureDefaults: {
+        resolution: VideoPresets.h720.resolution,
+      },
+      publishDefaults: {
+        videoEncoding: VideoPresets.h720.encoding,
+        simulcast: false,
+      },
     })
     roomRef.current = room
 
