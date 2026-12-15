@@ -1276,7 +1276,7 @@ export function MeetingRoom({ roomId }: MeetingRoomProps) {
               </SimpleGrid>
             ) : (
               <SimpleGrid
-                columns={!audioOnly && stageParticipants.length >= 4 ? 2 : gridColumns}
+                columns={!audioOnly && stageParticipants.length >= 4 ? { base: 2, md: 3 } : gridColumns}
                 gap={
                   !audioOnly && stageParticipants.length >= 4
                     ? "1"
