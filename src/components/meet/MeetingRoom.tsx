@@ -1255,11 +1255,32 @@ export function MeetingRoom({ roomId }: MeetingRoomProps) {
                 videoTracks={videoTracks}
                 onToggleFullscreen={handleToggleTileFullscreen}
               />
+            ) : !audioOnly && stageParticipants.length === 3 ? (
+              <SimpleGrid columns={2} gap="1" minH="70vh">
+                {stageParticipants.map((p, idx) => (
+                  <Box
+                    key={p.id}
+                    gridColumn={idx === 2 ? "1 / -1" : undefined}
+                    h="100%"
+                  >
+                    <ParticipantTile
+                      participant={p}
+                      isSelf={p.id === selfParticipantId}
+                      isVideoMeeting
+                      videoTrack={videoTracks.get(p.id)}
+                      density="medium"
+                      onToggleFullscreen={() => handleToggleTileFullscreen(p.id)}
+                    />
+                  </Box>
+                ))}
+              </SimpleGrid>
             ) : (
               <SimpleGrid
-                columns={gridColumns}
+                columns={!audioOnly && stageParticipants.length >= 4 ? 2 : gridColumns}
                 gap={
-                  density === "spacious"
+                  !audioOnly && stageParticipants.length >= 4
+                    ? "1"
+                    : density === "spacious"
                     ? { base: "4", md: "6" }
                     : density === "medium"
                     ? { base: "3", md: "4" }
