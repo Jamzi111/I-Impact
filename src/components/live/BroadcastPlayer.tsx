@@ -171,37 +171,58 @@ export function BroadcastPlayer({
 
       {/* Floating reactions */}
       {reactions.length > 0 && (
-        <div
-          style={{
-            position: "absolute",
-            bottom: "16px",
-            right: "16px",
-            display: "flex",
-            flexDirection: "column-reverse",
-            gap: "6px",
-            zIndex: 15,
-            pointerEvents: "none",
-          }}
-        >
-          {reactions.map((r) => (
-            <div
-              key={r.id}
-              style={{
-                backgroundColor: "rgba(0,0,0,0.65)",
-                color: "#ffffff",
-                padding: "4px 10px",
-                borderRadius: "9999px",
-                fontSize: "14px",
-                display: "flex",
-                alignItems: "center",
-                gap: "6px",
-              }}
-            >
-              <span style={{ fontSize: "18px" }}>{r.emoji}</span>
-              <span style={{ fontSize: "11px", color: "#cbd5e1" }}>{r.senderName}</span>
-            </div>
-          ))}
-        </div>
+        <>
+          <style>{`
+            @keyframes liveFloatUp {
+              0% {
+                opacity: 0;
+                transform: translateY(16px);
+              }
+              15% {
+                opacity: 1;
+              }
+              85% {
+                opacity: 1;
+              }
+              100% {
+                opacity: 0;
+                transform: translateY(-90px);
+              }
+            }
+          `}</style>
+          <div
+            style={{
+              position: "absolute",
+              bottom: "72px",
+              right: "16px",
+              display: "flex",
+              flexDirection: "column-reverse",
+              gap: "8px",
+              zIndex: 15,
+              pointerEvents: "none",
+            }}
+          >
+            {reactions.map((r) => (
+              <div
+                key={r.id}
+                style={{
+                  color: "#ffffff",
+                  fontSize: "14px",
+                  display: "flex",
+                  alignItems: "center",
+                  gap: "6px",
+                  textShadow: "0 1px 4px rgba(0,0,0,0.85)",
+                  animation: "liveFloatUp 4s ease-out forwards",
+                }}
+              >
+                <span style={{ fontSize: "22px" }}>{r.emoji}</span>
+                <span style={{ fontSize: "12px", fontWeight: 600, color: "#f8fafc" }}>
+                  {r.senderName}
+                </span>
+              </div>
+            ))}
+          </div>
+        </>
       )}
 
       <div ref={audioContainerRef} style={{ display: "none" }} />

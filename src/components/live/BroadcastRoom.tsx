@@ -607,7 +607,27 @@ export function BroadcastRoom({ broadcastId }: BroadcastRoomProps) {
           pointerEvents: "none",
         }}
       >
-        {/* Overlaid Comments */}
+        {/* Overlaid Comments (plain text, slow upward motion) */}
+        <style>{`
+          @keyframes commentFloatUp {
+            0% {
+              opacity: 0;
+              transform: translateY(14px);
+            }
+            10% {
+              opacity: 1;
+              transform: translateY(0);
+            }
+            85% {
+              opacity: 1;
+              transform: translateY(-28px);
+            }
+            100% {
+              opacity: 0;
+              transform: translateY(-42px);
+            }
+          }
+        `}</style>
         <div
           style={{
             display: "flex",
@@ -615,78 +635,24 @@ export function BroadcastRoom({ broadcastId }: BroadcastRoomProps) {
             gap: "6px",
             maxWidth: "420px",
             maxHeight: "36vh",
-            overflowY: "auto",
-            pointerEvents: "auto",
+            overflow: "hidden",
+            pointerEvents: "none",
           }}
         >
           {comments.map((c) => (
             <div
               key={c._id}
               style={{
-                backgroundColor: "rgba(15, 23, 42, 0.65)",
-                backdropFilter: "blur(6px)",
                 color: "#f8fafc",
-                padding: "6px 10px",
-                borderRadius: "12px",
                 fontSize: "13px",
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "flex-start",
-                gap: "8px",
+                textShadow: "0 1px 4px rgba(0,0,0,0.9)",
+                animation: "commentFloatUp 10s ease-out forwards",
               }}
             >
-              <div>
-                <span style={{ fontWeight: 700, color: "#facc15", marginRight: "6px" }}>
-                  {c.senderName}
-                </span>
-                <span style={{ wordBreak: "break-word" }}>{c.message}</span>
-              </div>
-              {canModerate && (
-                <div style={{ display: "flex", gap: "6px", flexShrink: 0 }}>
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteComment(c._id)}
-                    style={{
-                      fontSize: "11px",
-                      color: "#fca5a5",
-                      background: "none",
-                      border: "none",
-                      cursor: "pointer",
-                      padding: 0,
-                    }}
-                  >
-                    Del
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleModerateUser(c.senderId, c.senderName, "mute")}
-                    style={{
-                      fontSize: "11px",
-                      color: "#fcd34d",
-                      background: "none",
-                      border: "none",
-                      cursor: "pointer",
-                      padding: 0,
-                    }}
-                  >
-                    Mute
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleModerateUser(c.senderId, c.senderName, "block")}
-                    style={{
-                      fontSize: "11px",
-                      color: "#f87171",
-                      background: "none",
-                      border: "none",
-                      cursor: "pointer",
-                      padding: 0,
-                    }}
-                  >
-                    Block
-                  </button>
-                </div>
-              )}
+              <span style={{ fontWeight: 700, color: "#facc15", marginRight: "6px" }}>
+                {c.senderName}
+              </span>
+              <span style={{ wordBreak: "break-word" }}>{c.message}</span>
             </div>
           ))}
         </div>
