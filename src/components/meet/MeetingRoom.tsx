@@ -31,6 +31,7 @@ import {
 import { MeetingLobby } from "./MeetingLobby"
 import { ParticipantList } from "./ParticipantList"
 import { ParticipantTile } from "./ParticipantTile"
+import { WhatsAppCallStage } from "./WhatsAppCallStage"
 import { MeetingControls } from "./MeetingControls"
 import {
   ACCESS_MODE_META,
@@ -1247,6 +1248,13 @@ export function MeetingRoom({ roomId }: MeetingRoomProps) {
                   </SimpleGrid>
                 )}
               </VStack>
+            ) : !audioOnly && stageParticipants.length === 2 ? (
+              <WhatsAppCallStage
+                participants={stageParticipants}
+                selfParticipantId={selfParticipantId}
+                videoTracks={videoTracks}
+                onToggleFullscreen={handleToggleTileFullscreen}
+              />
             ) : (
               <SimpleGrid
                 columns={gridColumns}
