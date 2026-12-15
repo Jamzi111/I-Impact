@@ -126,7 +126,7 @@ export function useMeetLiveKit({
 
     let cancelled = false
     const room = new Room({
-      adaptiveStream: true,
+      adaptiveStream: false,
       dynacast: true,
       audioCaptureDefaults: {
         echoCancellation: true,
@@ -135,8 +135,12 @@ export function useMeetLiveKit({
         ...(selectedMicIdRef.current ? { deviceId: selectedMicIdRef.current } : {}),
       },
       videoCaptureDefaults: {
-        resolution: VideoPresets.h720.resolution,
+        resolution: VideoPresets.h1080.resolution,
         ...(selectedCameraIdRef.current ? { deviceId: selectedCameraIdRef.current } : {}),
+      },
+      publishDefaults: {
+        videoEncoding: VideoPresets.h1080.encoding,
+        simulcast: false,
       },
     })
     roomRef.current = room

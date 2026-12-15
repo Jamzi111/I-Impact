@@ -81,10 +81,10 @@ export function useBroadcastLiveKit({
       adaptiveStream: false,
       dynacast: true,
       videoCaptureDefaults: {
-        resolution: VideoPresets.h720.resolution,
+        resolution: VideoPresets.h1080.resolution,
       },
       publishDefaults: {
-        videoEncoding: VideoPresets.h720.encoding,
+        videoEncoding: VideoPresets.h1080.encoding,
         simulcast: false,
       },
     })
