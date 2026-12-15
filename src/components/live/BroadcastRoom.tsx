@@ -29,6 +29,8 @@ interface BroadcastRoomProps {
 export function BroadcastRoom({ broadcastId }: BroadcastRoomProps) {
   const [broadcast, setBroadcast] = useState<BroadcastData | null>(null)
   const [elapsedSeconds, setElapsedSeconds] = useState(0)
+  const [messageCount, setMessageCount] = useState(0)
+  const [likeCount, setLikeCount] = useState(0)
   const [tokenData, setTokenData] = useState<{
     token: string
     url: string
@@ -149,6 +151,7 @@ export function BroadcastRoom({ broadcastId }: BroadcastRoomProps) {
   const canModerate = role === "host" || role === "moderator"
 
   const pushComment = useCallback((comment: ChatComment) => {
+    setMessageCount((prev) => prev + 1)
     setComments((prev) =>
       prev.some((c) => c._id === comment._id) ? prev : [...prev.slice(-19), comment]
     )
@@ -158,6 +161,7 @@ export function BroadcastRoom({ broadcastId }: BroadcastRoomProps) {
   }, [])
 
   const pushReaction = useCallback((reaction: FloatingReaction) => {
+    setLikeCount((prev) => prev + 1)
     setReactions((prev) => [...prev.slice(-14), reaction])
     setTimeout(() => {
       setReactions((prev) => prev.filter((r) => r.id !== reaction.id))
@@ -514,18 +518,36 @@ export function BroadcastRoom({ broadcastId }: BroadcastRoomProps) {
             )}
           </div>
           {isHost && (
-            <div
-              style={{
-                backgroundColor: "rgba(37, 99, 235, 0.85)",
-                color: "#ffffff",
-                fontSize: "11px",
-                fontWeight: 700,
-                padding: "4px 10px",
-                borderRadius: "9999px",
-                width: "fit-content",
-              }}
-            >
-              👑 Broadcasting as Host
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "6px", alignItems: "center" }}>
+              <div
+                style={{
+                  backgroundColor: "rgba(37, 99, 235, 0.85)",
+                  color: "#ffffff",
+                  fontSize: "11px",
+                  fontWeight: 700,
+                  padding: "4px 10px",
+                  borderRadius: "9999px",
+                  width: "fit-content",
+                }}
+              >
+                👑 Broadcasting as Host
+              </div>
+              <div
+                style={{
+                  backgroundColor: "rgba(15, 23, 42, 0.7)",
+                  color: "#f8fafc",
+                  fontSize: "11px",
+                  fontWeight: 600,
+                  padding: "4px 10px",
+                  borderRadius: "9999px",
+                  display: "flex",
+                  gap: "10px",
+                }}
+              >
+                <span>👁 {viewerCount} Viewers</span>
+                <span>💬 {messageCount} Messages</span>
+                <span>👍 {likeCount} Likes</span>
+              </div>
             </div>
           )}
         </div>
