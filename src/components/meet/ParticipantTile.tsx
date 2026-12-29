@@ -50,7 +50,7 @@ export function ParticipantTile({
   const isMedium = !isFullscreen && density === "medium"
   const hasVideo = Boolean(videoTrack)
 
-  if (isVideoMeeting && !hasVideo && participant.isCameraOn !== false) {
+  if (isVideoMeeting && !hasVideo) {
     return (
       <Box
         bg="#0b0f19"
