@@ -50,6 +50,36 @@ export function ParticipantTile({
   const isMedium = !isFullscreen && density === "medium"
   const hasVideo = Boolean(videoTrack)
 
+  if (isVideoMeeting && !hasVideo && participant.isCameraOn !== false) {
+    return (
+      <Box
+        bg="#0b0f19"
+        borderRadius={isFullscreen ? "none" : "2xl"}
+        minH={
+          isFullscreen
+            ? "100%"
+            : isMini
+            ? "92px"
+            : isCompact
+            ? "145px"
+            : isMedium
+            ? "180px"
+            : "220px"
+        }
+        h="100%"
+        w="100%"
+        display="flex"
+        alignItems="center"
+        justifyContent="center"
+        color="#94a3b8"
+        fontSize="sm"
+        fontWeight="600"
+      >
+        Starting camera...
+      </Box>
+    )
+  }
+
   if (hasVideo) {
     return (
       <Box
