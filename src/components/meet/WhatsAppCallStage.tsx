@@ -89,7 +89,8 @@ export function WhatsAppCallStage({
       style={{
         position: "relative",
         width: "100%",
-        minHeight: "70vh",
+        height: "100dvh",
+        minHeight: "100dvh",
         borderRadius: 0,
         overflow: "hidden",
         backgroundColor: "#0b0f19",
@@ -99,7 +100,7 @@ export function WhatsAppCallStage({
       <div
         style={{
           width: "100%",
-          height: "70vh",
+          height: "100dvh",
           display: "flex",
         }}
       >
