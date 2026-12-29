@@ -1258,17 +1258,18 @@ export function MeetingRoom({ roomId }: MeetingRoomProps) {
                     onToggleFullscreen={handleToggleTileFullscreen}
                   />
                 </Box>
-                <SimpleGrid display={{ base: "none", md: "grid" }} columns={2} gap="3" minH="65vh">
+                <SimpleGrid display={{ base: "none", md: "grid" }} columns={2} gap="3" w="100%" minH="65vh">
                   {stageParticipants.map((p) => (
-                    <ParticipantTile
-                      key={p.id}
-                      participant={p}
-                      isSelf={p.id === selfParticipantId}
-                      isVideoMeeting
-                      videoTrack={videoTracks.get(p.id)}
-                      density="spacious"
-                      onToggleFullscreen={() => handleToggleTileFullscreen(p.id)}
-                    />
+                    <Box key={p.id} minW="0" w="100%">
+                      <ParticipantTile
+                        participant={p}
+                        isSelf={p.id === selfParticipantId}
+                        isVideoMeeting
+                        videoTrack={videoTracks.get(p.id)}
+                        density="spacious"
+                        onToggleFullscreen={() => handleToggleTileFullscreen(p.id)}
+                      />
+                    </Box>
                   ))}
                 </SimpleGrid>
               </>
