@@ -1249,18 +1249,38 @@ export function MeetingRoom({ roomId }: MeetingRoomProps) {
                 )}
               </VStack>
             ) : !audioOnly && stageParticipants.length === 2 ? (
-              <WhatsAppCallStage
-                participants={stageParticipants}
-                selfParticipantId={selfParticipantId}
-                videoTracks={videoTracks}
-                onToggleFullscreen={handleToggleTileFullscreen}
-              />
+              <>
+                <Box display={{ base: "block", md: "none" }}>
+                  <WhatsAppCallStage
+                    participants={stageParticipants}
+                    selfParticipantId={selfParticipantId}
+                    videoTracks={videoTracks}
+                    onToggleFullscreen={handleToggleTileFullscreen}
+                  />
+                </Box>
+                <SimpleGrid display={{ base: "none", md: "grid" }} columns={2} gap="3" minH="65vh">
+                  {stageParticipants.map((p) => (
+                    <ParticipantTile
+                      key={p.id}
+                      participant={p}
+                      isSelf={p.id === selfParticipantId}
+                      isVideoMeeting
+                      videoTrack={videoTracks.get(p.id)}
+                      density="spacious"
+                      onToggleFullscreen={() => handleToggleTileFullscreen(p.id)}
+                    />
+                  ))}
+                </SimpleGrid>
+              </>
             ) : !audioOnly && stageParticipants.length === 3 ? (
-              <SimpleGrid columns={2} gap="1" minH="70vh">
+              <SimpleGrid columns={{ base: 2, md: 3 }} gap={{ base: "1", md: "3" }} minH="65vh">
                 {stageParticipants.map((p, idx) => (
                   <Box
                     key={p.id}
-                    gridColumn={idx === 2 ? "1 / -1" : undefined}
+                    gridColumn={{
+                      base: idx === 2 ? "1 / -1" : undefined,
+                      md: "auto",
+                    }}
                     h="100%"
                   >
                     <ParticipantTile
