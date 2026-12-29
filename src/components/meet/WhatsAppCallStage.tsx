@@ -7,7 +7,7 @@ import type { RemoteVideoTrack, LocalVideoTrack } from "livekit-client"
 
 interface WhatsAppCallStageProps {
   participants: MeetParticipant[]
-  selfParticipantId: string
+  selfParticipantId: string | null
   videoTracks: Map<string, LocalVideoTrack | RemoteVideoTrack>
   onToggleFullscreen?: (participantId: string) => void
 }
