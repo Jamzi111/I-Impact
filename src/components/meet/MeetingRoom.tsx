@@ -1258,7 +1258,7 @@ export function MeetingRoom({ roomId }: MeetingRoomProps) {
                     onToggleFullscreen={handleToggleTileFullscreen}
                   />
                 </Box>
-                <SimpleGrid display={{ base: "none", md: "grid" }} columns={2} gap="3" w="100%" minH="65vh">
+                <SimpleGrid display={{ base: "none", md: "grid" }} columns={2} gap="3" w="100%" minH="82vh">
                   {stageParticipants.map((p) => (
                     <Box key={p.id} minW="0" w="100%">
                       <ParticipantTile
@@ -1274,7 +1274,7 @@ export function MeetingRoom({ roomId }: MeetingRoomProps) {
                 </SimpleGrid>
               </>
             ) : !audioOnly && stageParticipants.length === 3 ? (
-              <SimpleGrid columns={{ base: 2, md: 3 }} gap={{ base: "1", md: "3" }} minH="65vh">
+              <SimpleGrid columns={{ base: 2, md: 3 }} gap={{ base: "1", md: "3" }} minH={{ base: "100dvh", md: "82vh" }}>
                 {stageParticipants.map((p, idx) => (
                   <Box
                     key={p.id}
