@@ -90,7 +90,7 @@ export function WhatsAppCallStage({
         position: "relative",
         width: "100%",
         minHeight: "70vh",
-        borderRadius: "16px",
+        borderRadius: 0,
         overflow: "hidden",
         backgroundColor: "#0b0f19",
       }}
