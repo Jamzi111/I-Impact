@@ -96,20 +96,28 @@ export function WhatsAppCallStage({
       }}
     >
       {/* Main full-stage participant */}
-      <div style={{ width: "100%", height: "100%", minHeight: "70vh" }}>
-        <ParticipantTile
-          participant={mainParticipant}
-          isSelf={mainParticipant.id === selfParticipantId}
-          isVideoMeeting
-          videoTrack={videoTracks.get(mainParticipant.id)}
-          density="spacious"
-          isFullscreen
-          onToggleFullscreen={
-            onToggleFullscreen
-              ? () => onToggleFullscreen(mainParticipant.id)
-              : undefined
-          }
-        />
+      <div
+        style={{
+          width: "100%",
+          height: "70vh",
+          display: "flex",
+        }}
+      >
+        <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column" }}>
+          <ParticipantTile
+            participant={mainParticipant}
+            isSelf={mainParticipant.id === selfParticipantId}
+            isVideoMeeting
+            videoTrack={videoTracks.get(mainParticipant.id)}
+            density="spacious"
+            isFullscreen
+            onToggleFullscreen={
+              onToggleFullscreen
+                ? () => onToggleFullscreen(mainParticipant.id)
+                : undefined
+            }
+          />
+        </div>
       </div>
 
       {/* Draggable, switchable portrait PiP box (height > width) */}
