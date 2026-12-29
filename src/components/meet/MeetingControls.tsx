@@ -57,15 +57,19 @@ export function MeetingControls({
 }: MeetingControlsProps) {
   return (
     <Box
-      bg="#FFFFFF"
-      borderTop="1px solid #E2E8F0"
+      position={{ base: "fixed", md: "relative" }}
+      bottom={{ base: "0", md: "auto" }}
+      left={{ base: "0", md: "auto" }}
+      right={{ base: "0", md: "auto" }}
+      bg={{ base: "transparent", md: "#FFFFFF" }}
+      borderTop={{ base: "none", md: "1px solid #E2E8F0" }}
       px={{ base: "2.5", sm: "6" }}
       pt={{ base: "2.5", sm: "4" }}
-      pb={{ base: "calc(10px + env(safe-area-inset-bottom, 0px))", sm: "4" }}
+      pb={{ base: "calc(12px + env(safe-area-inset-bottom, 0px))", sm: "4" }}
       flexShrink={0}
       w="100%"
       zIndex={30}
-      boxShadow="0 -4px 16px rgba(15, 23, 42, 0.05)"
+      boxShadow={{ base: "none", md: "0 -4px 16px rgba(15, 23, 42, 0.05)" }}
     >
       <Flex
         maxW="960px"
