@@ -107,6 +107,8 @@ export function ParticipantTile({
         }
         h={isFullscreen ? "100%" : "auto"}
         aspectRatio={isFullscreen ? undefined : "16 / 10"}
+        w="100%"
+        maxW="100%"
         minW="0"
         onDoubleClick={onToggleFullscreen}
       >
